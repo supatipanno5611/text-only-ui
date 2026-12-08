@@ -184,7 +184,7 @@ body {
   cursor: text;
 }
 
-/* 쪽 안은 글자 단위 줄바꿈 + 양쪽 맞춤. 쪽 끝에서 잘린 단어는 lib/paging.ts 가 다음 쪽 첫머리에 다시 보여 준다 */
+/* 쪽 안은 글자 단위 줄바꿈 + 양쪽 맞춤. 쪽 끝에서 잘린 문장은 lib/paging.ts 가 다음 쪽 첫머리에 다시 보여 준다 */
 .pager-text {
   line-height: 1.55;
   letter-spacing: -0.01em;
@@ -208,7 +208,7 @@ body {
   word-break: break-all;
 }
 
-/* 다 찬 쪽(마지막 쪽이 아닌 쪽)은 마지막 줄도 오른쪽 끝까지. 잘린 단어 앞부분이 쪽 끝에 붙는다 */
+/* 다 찬 쪽(마지막 쪽이 아닌 쪽)은 마지막 줄도 오른쪽 끝까지. 잘린 문장 앞부분이 쪽 끝까지 찬다 */
 .pager-text[data-full] p {
   text-align-last: justify;
 }

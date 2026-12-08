@@ -273,7 +273,7 @@ function linked(text: string, a: number, b: number, key: string, links: Link[]):
 }
 
 // 한 쪽에 든 글을 문장마다 span 으로 감싼다. stop 까지만(아직 안 써진 뒤는 뺀다).
-// 앞 쪽 끝에서 잘린 단어의 앞부분(lead)은 첫머리에 다시 보여 준다. 그 단어가 든 문장과 진하기가 같다
+// 앞 쪽 끝에서 잘린 문장(또는 단어)의 앞부분(lead)은 첫머리에 다시 보여 준다. 문장마다 그 문장과 진하기가 같다
 export function pageParts(
   text: string,
   sents: Span[],
@@ -284,11 +284,20 @@ export function pageParts(
 ) {
   const parts: ReactNode[] = [];
   if (pg.lead !== undefined && pg.lead < pg.start) {
-    parts.push(
-      <span key="lead" className={classOf(indexAt(sents, pg.lead))}>
-        {linked(text, pg.lead, pg.start, "lead", links)}
-      </span>,
-    );
+    let at = pg.lead;
+    for (let s = indexAt(sents, pg.lead); s < sents.length && sents[s].start < pg.start; s++) {
+      const a = Math.max(pg.lead, sents[s].start);
+      const b = Math.min(pg.start, sents[s].end);
+      if (b <= a) continue;
+      if (a > at) parts.push(linked(text, at, a, `lead-gap${s}`, links));
+      parts.push(
+        <span key={`lead${s}`} className={classOf(s)}>
+          {linked(text, a, b, `lead${s}`, links)}
+        </span>,
+      );
+      at = b;
+    }
+    if (pg.start > at) parts.push(linked(text, at, pg.start, "lead-end", links));
   }
   const end = Math.min(pg.end, stop);
   let at = pg.start;

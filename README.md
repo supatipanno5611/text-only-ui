@@ -83,7 +83,7 @@ Korean text is drawn in Pretendard, which comes in many small files fetched as c
 
 Long text is read in pages instead of scrolling.
 
-- Pages are filled to the edge. A word cut at the end of a page stays there, and the next page starts by showing the whole word again
+- Pages are filled to the edge. A sentence cut at the end of a page stays there, and the next page starts by showing that whole sentence again (only the cut word, if the sentence is too long to repeat)
 - The whole text is one paragraph; blank lines become a single space
 - Focus moves one sentence at a time. The focused sentence is dark (1), other readable text is faint (0.3), unrevealed text fainter (0.12)
 - While text is being written, focus follows it. Going back stops following; returning to the end resumes it
