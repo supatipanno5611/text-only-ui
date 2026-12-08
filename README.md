@@ -11,7 +11,7 @@ npm install
 npm run dev   # http://localhost:3100
 ```
 
-The home page is a short tour: each question asks you to try one feature.
+The home page is a short tour: each question asks you to try one feature. It starts by asking for a language: English (an empty Enter) or Korean (한국어).
 
 | The page asks you to | Feature | What happens |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Once the conversation fills a page, it moves to the next one: move by sentence w
 
 Everything you are likely to change lives in `content/`:
 
-- `content/copy.ts`: every line on screen. Questions, default answers, the ending, retry lines, button names. Format examples are at the bottom
+- `content/copy.ts`: every line on screen, in English (`en`) and Korean (`ko`), and the language question that picks one. Questions, default answers, the ending, retry lines, button names. Format examples are at the bottom
 - `content/config.ts`: font, typing speed, fade, alignment, paging opacity
 - `content/sample.txt`: the long text on `/paging`
 
@@ -57,7 +57,9 @@ Formats (parsing rules in `lib/formats.ts`):
 | `time` | `1430`, `14:30`, `2:30pm`, `half past 2`, `noon` | `2:30 PM` |
 | `choice` (`options`) | any unambiguous prefix | the option |
 
-An answer that doesn't fit is left as typed, and the page asks again with the line in `copy.retry` (or `format.retry` for one question). Korean input such as `95년생`, `오후 2시 반` is understood too.
+An answer that doesn't fit is left as typed, and the page asks again with the line in `retry` (or `format.retry` for one question). Korean input such as `95년생`, `오후 2시 반` is understood too, and in Korean the answer is rewritten in Korean: `1995년`, `172cm`, `2026년 11월 21일`, `오후 7시 30분`.
+
+Korean text is drawn in Pretendard, which comes in many small files fetched as characters appear. `lib/fonts.ts` fetches the common ones ahead of time and holds back a typed character until its glyph has arrived, so typing Korean doesn't blink.
 
 ## Paging
 

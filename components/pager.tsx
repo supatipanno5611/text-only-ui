@@ -13,6 +13,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { copy } from "@/content/copy";
+import type { Copy } from "@/content/copy";
 import { config } from "@/content/config";
 import { indexAt, paginate, piecesOf, prepare, type Page, type Span } from "@/lib/paging";
 
@@ -140,13 +141,15 @@ export function PagerControls({
   page,
   pages,
   moves,
+  labels = copy.en.paging,
 }: {
   touch: boolean;
   page: number; // 0 부터
   pages: number;
   moves: PagerMoves;
+  labels?: Copy["paging"]; // 버튼 이름·안내 줄. 대화 화면은 고른 언어의 것을 넘긴다
 }) {
-  const t = copy.paging;
+  const t = labels;
   const label = pages ? `${page + 1} / ${pages}` : "";
   const navRef = useRef<HTMLElement>(null);
   return (

@@ -1,6 +1,6 @@
 // Answer formats. Attach one to a question in content/copy.ts as `format`.
 // People type loosely (95, born in '95, 5/3/1990, half past 7, 7pm …) and the answer is rewritten into one clean shape.
-// Korean input (95년생이요, 오후 2시 반 …) is understood as well. Output is always English.
+// Korean input (95년생이요, 오후 2시 반 …) is understood as well. Output is English, or Korean with lang "ko".
 // This file imports nothing, so it can be tried directly with node.
 
 export type Format =
@@ -16,6 +16,9 @@ export type Format =
   | { type: "choice"; options: string[]; retry?: string };
 
 export type FormatType = Format["type"];
+
+// Language of the rewritten answer: 1995 / 1995년, May 3, 1990 / 1990년 5월 3일, 2:30 PM / 오후 2시 30분
+export type Lang = "en" | "ko";
 
 // shown: the answer as displayed, fill: what goes into {n} in later lines
 export type Parsed = { shown: string; fill: string };
@@ -46,7 +49,7 @@ function fullYear(y: string) {
   return n + (n <= now % 100 ? 2000 : 1900);
 }
 
-function parseYear(f: Extract<Format, { type: "year" }>, s: string): Parsed | null {
+function parseYear(f: Extract<Format, { type: "year" }>, s: string, lang: Lang): Parsed | null {
   const t = tidy(s)
     .toLowerCase()
     .replace(/^(i was born in|born in|in|since|the year)\s*/, "")
@@ -56,10 +59,11 @@ function parseYear(f: Extract<Format, { type: "year" }>, s: string): Parsed | nu
   if (!/^(\d{2}|\d{4})$/.test(t)) return null;
   const y = fullYear(t);
   if (y < (f.min ?? 1900) || y > (f.max ?? new Date().getFullYear())) return null;
-  return { shown: `${y}`, fill: `${y}` };
+  const shown = lang === "ko" ? `${y}년` : `${y}`;
+  return { shown, fill: shown };
 }
 
-function parseNumber(f: Extract<Format, { type: "number" }>, s: string): Parsed | null {
+function parseNumber(f: Extract<Format, { type: "number" }>, s: string, lang: Lang): Parsed | null {
   let t = tidy(s);
   if (f.unit) t = t.split(f.unit).join("");
   t = t.replace(/[,\s]/g, "");
@@ -67,7 +71,8 @@ function parseNumber(f: Extract<Format, { type: "number" }>, s: string): Parsed 
   const n = Number(t);
   if (f.integer && !Number.isInteger(n)) return null;
   if ((f.min != null && n < f.min) || (f.max != null && n > f.max)) return null;
-  const shown = `${n.toLocaleString("en-US")}${f.unit ? ` ${f.unit}` : ""}`;
+  // Korean puts the unit right after the number (172cm, 3명)
+  const shown = `${n.toLocaleString("en-US")}${f.unit ? `${lang === "ko" ? "" : " "}${f.unit}` : ""}`;
   return { shown, fill: shown };
 }
 
@@ -126,9 +131,13 @@ export function dateOf(s: string): { y: number; m: number; d: number } | null {
   return realDate(fullYear(parts[0]), Number(parts[1]), Number(parts[2]));
 }
 
-function parseDate(s: string): Parsed | null {
+function parseDate(s: string, lang: Lang): Parsed | null {
   const r = dateOf(s);
   if (!r) return null;
+  if (lang === "ko") {
+    const shown = `${r.y}년 ${r.m}월 ${r.d}일`;
+    return { shown, fill: shown };
+  }
   const name = MONTHS[r.m - 1];
   const shown = `${name[0].toUpperCase()}${name.slice(1)} ${r.d}, ${r.y}`;
   return { shown, fill: shown };
@@ -188,17 +197,21 @@ export function timeOf(s: string): { h: number; m: number; sure: boolean } | nul
   return { h, m, sure };
 }
 
-// 24-hour numbers → "2:30 PM"
-export function timeLabel(h: number, m: number) {
+// 24-hour numbers → "2:30 PM", or "오후 2시 30분" in Korean (on the hour: "오후 2시")
+export function timeLabel(h: number, m: number, lang: Lang = "en") {
+  if (lang === "ko") {
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h < 12 ? "오전" : "오후"} ${h12}시${m ? ` ${m}분` : ""}`;
+  }
   const label = h < 12 ? "AM" : "PM";
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${String(m).padStart(2, "0")} ${label}`;
 }
 
-function parseTime(s: string): Parsed | null {
+function parseTime(s: string, lang: Lang): Parsed | null {
   const r = timeOf(s);
   if (!r) return null;
-  const shown = timeLabel(r.h, r.m);
+  const shown = timeLabel(r.h, r.m, lang);
   return { shown, fill: shown };
 }
 
@@ -220,28 +233,30 @@ function parseChoice(f: Extract<Format, { type: "choice" }>, s: string): Parsed 
   );
 }
 
-export function parseAnswer(f: Format, s: string): Parsed | null {
+export function parseAnswer(f: Format, s: string, lang: Lang = "en"): Parsed | null {
   switch (f.type) {
     case "year":
-      return parseYear(f, s);
+      return parseYear(f, s, lang);
     case "number":
-      return parseNumber(f, s);
+      return parseNumber(f, s, lang);
     case "date":
-      return parseDate(s);
+      return parseDate(s, lang);
     case "time":
-      return parseTime(s);
+      return parseTime(s, lang);
     case "choice":
       return parseChoice(f, s);
   }
 }
 
-// Faint text shown after the caret while typing (170| cm, Co|ffee)
-export function ghostFor(f: Format, draft: string): string {
+// Faint text shown after the caret while typing (170| cm, Co|ffee). Years show 년 in Korean (1995|년)
+export function ghostFor(f: Format, draft: string, lang: Lang = "en"): string {
   const t = halfWidth(draft).trim();
   if (!t) return "";
   switch (f.type) {
+    case "year":
+      return lang === "ko" && /^\d+$/.test(t) ? "년" : "";
     case "number":
-      return f.unit && /^\d[\d,.]*$/.test(t) ? ` ${f.unit}` : "";
+      return f.unit && /^\d[\d,.]*$/.test(t) ? `${lang === "ko" ? "" : " "}${f.unit}` : "";
     case "choice": {
       const lower = draft.toLowerCase();
       const hits = f.options.filter((o) => o.toLowerCase().startsWith(lower));

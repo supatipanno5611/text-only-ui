@@ -3,10 +3,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react";
 import { copy } from "@/content/copy";
+import type { Lang } from "@/content/copy";
 import { ALIGNS, config } from "@/content/config";
 import type { Align } from "@/content/config";
 import { ghostFor, inputModeFor, parseAnswer, retryText } from "@/lib/formats";
 import type { Span } from "@/lib/paging";
+import { fontReady, loadFont, preloadHangul } from "@/lib/fonts";
 import { PagerControls, pageParts, usePagerFocus, usePages, useTouch } from "@/components/pager";
 
 // typing: 페이지 문장(질문·다시 묻기·마무리)이 한 글자씩 나오는 중
@@ -54,16 +56,29 @@ function shape(answer: string) {
   return capitalize(punctuate(answer));
 }
 
+// 첫 질문(언어)의 답. 보기 앞글자 말고도 k, ko, korean, 한, 영, eng … 를 알아듣는다
+function languageOf(raw: string): Lang | null {
+  const t = raw.trim().toLowerCase();
+  if (/^(k|한|ㅎ)/.test(t)) return "ko";
+  if (/^(e|영|ㅇ)/.test(t)) return "en";
+  return null;
+}
+
+// 한국어로 갈 때 미리 받아 둘 글자: 한국어 문구 전부 + 답을 고쳐 쓸 때 나오는 말
+const KO_TEXT = [...copy.ko.questions.map((q) => q.text), copy.ko.ending, ...Object.values(copy.ko.retry), "오전 오후 년 월 일 시 분"].join("");
+
 function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 export function Dialogue() {
-  const total = copy.questions.length;
+  const [lang, setLang] = useState<Lang>("en");
+  const c = copy[lang];
+  const total = c.questions.length;
   const [segs, setSegs] = useState<Seg[]>([]);
   const [live, setLive] = useState(""); // 지금 써지고 있는 조각
   const [phase, setPhase] = useState<Phase>("typing");
-  const [step, setStep] = useState(0); // 0 ~ total-1: 질문, total: 마무리 문장
+  const [step, setStep] = useState(-1); // -1: 언어 질문, 0 ~ total-1: 질문, total: 마무리 문장
   const [draft, setDraft] = useState(""); // 입력칸의 값
   // 화면에 그리는 답. 줄어드는 변화(지우기)만 잠깐 늦게 따라간다.
   // 일부 모바일 키보드는 한글을 조합할 때 지우고 다시 넣는데(ㅎ → "" → 하), 그 사이가 화면에 그려지면 깜빡인다
@@ -75,22 +90,33 @@ export function Dialogue() {
   const boxRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const phaseRef = useRef<Phase>("typing");
-  const stepRef = useRef(0);
+  const stepRef = useRef(-1);
+  const langRef = useRef<Lang>("en");
   const fillsRef = useRef<string[]>([]); // 뒤 문구의 {n} 에 들어갈 말
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const pendingSubmit = useRef(false);
   const composing = useRef(false);
 
+  // 늘어나는 변화는 바로, 단 새 글자의 글꼴이 아직 안 왔으면 올 때까지 기다린다 (lib/fonts.ts).
+  // 안 기다리면 다른 글꼴로 잠깐 그렸다가 바뀌면서 깜빡이고 줄이 흔들린다
   useLayoutEffect(() => {
     if (draft.length >= shownDraft.length) {
-      if (draft !== shownDraft) setShownDraft(draft);
-      return;
+      if (draft === shownDraft) return;
+      if (fontReady(draft)) {
+        setShownDraft(draft);
+        return;
+      }
+      let on = true;
+      loadFont(draft).then(() => on && setShownDraft(draft));
+      return () => {
+        on = false;
+      };
     }
     const timer = setTimeout(() => setShownDraft(draft), 50);
     return () => clearTimeout(timer);
   }, [draft, shownDraft]);
 
-  const question = step < total ? copy.questions[step] : undefined;
+  const question = step < 0 ? copy.language : step < total ? c.questions[step] : undefined;
   const format = question?.format;
   const fallback = question?.fallback;
   const lastPage = [...segs].reverse().find((s) => s.by === "page")?.text ?? "";
@@ -158,15 +184,23 @@ export function Dialogue() {
   function ask(n: number) {
     stepRef.current = n;
     setStep(n);
-    if (n >= total) say(fill(copy.ending, fillsRef.current), "done");
-    else say(fill(copy.questions[n].text, fillsRef.current), "answering");
+    const cc = copy[langRef.current];
+    if (n < 0) say(copy.language.text, "answering");
+    else if (n >= cc.questions.length) say(fill(cc.ending, fillsRef.current), "done");
+    else say(fill(cc.questions[n].text, fillsRef.current), "answering");
+  }
+
+  function chooseLanguage(l: Lang) {
+    langRef.current = l;
+    setLang(l);
+    document.documentElement.lang = l;
   }
 
   // 처음 접속하면 첫 질문. ?align=pretty: 정렬 방식을 잠깐 바꿔 본다
   useEffect(() => {
     const a = new URLSearchParams(window.location.search).get("align");
     if (a && (ALIGNS as readonly string[]).includes(a)) setAlign(a as Align);
-    later(() => ask(0), config.typing.startDelayMs);
+    later(() => ask(-1), config.typing.startDelayMs);
     const list = timers.current;
     return () => {
       list.forEach(clearTimeout);
@@ -199,19 +233,23 @@ export function Dialogue() {
   function submit(value: string) {
     if (phaseRef.current !== "answering") return;
     const n = stepRef.current;
-    const q = copy.questions[n];
+    const cc = copy[langRef.current];
+    const q = n < 0 ? copy.language : cc.questions[n];
     const raw = value.replace(/\s+/g, " ").trim();
 
     // 빈 답: 기본 답이 있으면 그걸로, 없으면 무시
     let result: { shown: string; fill: string } | null;
     if (!raw) {
       if (!q.fallback) {
-        if (q.format?.type === "choice") askAgain(retryText(q.format, copy.retry));
+        if (q.format?.type === "choice") askAgain(retryText(q.format, cc.retry));
         return;
       }
       result = q.fallback;
+    } else if (n < 0) {
+      const l = languageOf(raw);
+      result = l ? { shown: l === "ko" ? "한국어" : "English", fill: l } : null;
     } else if (q.format) {
-      result = parseAnswer(q.format, raw);
+      result = parseAnswer(q.format, raw, langRef.current);
     } else {
       result = { shown: raw, fill: raw };
     }
@@ -228,18 +266,21 @@ export function Dialogue() {
       write(raw, text, () => {
         setSegs((prev) => [...prev, { by: "user", text }]);
         setLive("");
-        later(() => say(retryText(q.format!, copy.retry), "answering"), config.typing.nextDelayMs);
+        later(() => say(retryText(q.format!, cc.retry), "answering"), config.typing.nextDelayMs);
       });
       return;
     }
 
     const shown = shape(result.shown);
     const fillText = result.fill;
+    // 한국어를 고르면 한국어 글꼴을 받아 둔 뒤 다음 질문으로. 질문이 한 글자씩 나올 때도 깜빡이지 않게
+    const fontsIn = n < 0 && fillText === "ko" ? preloadHangul(KO_TEXT) : Promise.resolve();
     write(raw, shown, () => {
-      fillsRef.current[n] = fillText;
+      if (n < 0) chooseLanguage(fillText as Lang);
+      else fillsRef.current[n] = fillText;
       setSegs((prev) => [...prev, { by: "user", text: shown }]);
       setLive("");
-      later(() => ask(n + 1), config.typing.nextDelayMs);
+      fontsIn.then(() => later(() => ask(n + 1), config.typing.nextDelayMs));
     });
   }
 
@@ -266,6 +307,12 @@ export function Dialogue() {
     submit(e.currentTarget.value);
   }
 
+  // 한글을 치기 시작하면 자주 쓰는 한글 글꼴 파일을 받아 둔다 (처음 한 번만 실제로 받는다)
+  function onCompositionStart() {
+    composing.current = true;
+    preloadHangul();
+  }
+
   function onCompositionEnd() {
     composing.current = false;
     if (!pendingSubmit.current) return;
@@ -288,7 +335,7 @@ export function Dialogue() {
   // 아무것도 안 쳤으면 보기 질문은 보기 목록(질문이 끝나자마자), 아니면 몇 초 뒤 기본 답
   const ghost = shownDraft
     ? format
-      ? ghostFor(format, shownDraft)
+      ? ghostFor(format, shownDraft, lang)
       : ""
     : !answering
       ? ""
@@ -366,7 +413,7 @@ export function Dialogue() {
           <div ref={measureRef} className="pager-text turn pager-measure" aria-hidden="true" />
         </div>
       </div>
-      <PagerControls touch={touch} page={view} pages={livePage + 1} moves={moves} />
+      <PagerControls touch={touch} page={view} pages={livePage + 1} moves={moves} labels={c.paging} />
 
       <textarea
         ref={inputRef}
@@ -374,14 +421,14 @@ export function Dialogue() {
         value={draft}
         onChange={onChange}
         onKeyDown={onKeyDown}
-        onCompositionStart={() => (composing.current = true)}
+        onCompositionStart={onCompositionStart}
         onCompositionEnd={onCompositionEnd}
         onSelect={keepCaretAtEnd}
         disabled={phase === "done"}
         rows={1}
         inputMode={inputMode}
         aria-label={spoken}
-        placeholder={fallback ? `${fallback.shown} (${copy.skipHint})` : undefined}
+        placeholder={fallback ? `${fallback.shown} (${c.skipHint})` : undefined}
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="off"
