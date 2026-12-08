@@ -102,13 +102,16 @@ export function Dialogue() {
     let cur = Array.from(from);
     let keep = 0;
     while (keep < cur.length && keep < target.length && cur[keep] === target[keep]) keep++;
+    // 먼저 다른 뒷부분을 다 지우고, 그다음 새로 친다. 치기 시작하면 다시 지우지 않는다
+    let erasing = cur.length > keep;
     const tick = () => {
-      if (cur.length > keep) {
+      if (erasing && cur.length > keep) {
         cur = cur.slice(0, -1);
         setLive(cur.join(""));
         later(tick, config.typing.deleteMs);
         return;
       }
+      erasing = false;
       if (cur.length >= target.length) {
         done();
         return;
