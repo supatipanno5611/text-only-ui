@@ -6,7 +6,7 @@ import { copy } from "@/content/copy";
 import type { Lang } from "@/content/copy";
 import { ALIGNS, config } from "@/content/config";
 import type { Align } from "@/content/config";
-import { ghostFor, inputModeFor, parseAnswer, retryText } from "@/lib/formats";
+import { ghostFor, parseAnswer, retryText } from "@/lib/formats";
 import type { Span } from "@/lib/paging";
 import { fontReady, loadFont, preloadHangul } from "@/lib/fonts";
 import { PagerControls, pageParts, usePagerFocus, usePages, useTouch } from "@/components/pager";
@@ -221,15 +221,6 @@ export function Dialogue() {
     inputRef.current?.focus({ preventScroll: true });
   }, []);
 
-  // 숫자 질문이면 숫자 키패드로. 키보드가 이미 떠 있으면 다시 띄워야 바뀐다
-  const inputMode = inputModeFor(format);
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el || document.activeElement !== el) return;
-    el.blur();
-    el.focus({ preventScroll: true });
-  }, [inputMode]);
-
   function submit(value: string) {
     if (phaseRef.current !== "answering") return;
     const n = stepRef.current;
@@ -426,7 +417,7 @@ export function Dialogue() {
         onSelect={keepCaretAtEnd}
         disabled={phase === "done"}
         rows={1}
-        inputMode={inputMode}
+        inputMode="text" // 숫자 질문도 일반 키보드. 숫자 키패드면 "사과"처럼 글자로 답해 볼 수 없다
         aria-label={spoken}
         placeholder={fallback ? `${fallback.shown} (${c.skipHint})` : undefined}
         autoComplete="off"

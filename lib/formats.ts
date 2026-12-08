@@ -267,14 +267,6 @@ export function ghostFor(f: Format, draft: string, lang: Lang = "en"): string {
   }
 }
 
-// Which mobile keyboard to show
-export function inputModeFor(f: Format | undefined): "numeric" | "decimal" | "text" {
-  if (!f) return "text";
-  if (f.type === "year") return "numeric";
-  if (f.type === "number") return "decimal";
-  return "text";
-}
-
 // What the page asks again when an answer doesn't fit. {options} becomes the option list
 export function retryText(f: Format, defaults: Record<FormatType, string>) {
   const text = f.retry ?? defaults[f.type];
