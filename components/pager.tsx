@@ -61,9 +61,9 @@ export function useArrowKeys(moves: PagerMoves) {
   }, []);
 }
 
-// 임시: 모바일 버튼 자리(= 키보드가 덮을 자리) 높이를 손으로 끌어 맞추는 핸들.
+// 모바일 버튼 자리(= 키보드가 덮을 자리) 높이를 손으로 끌어 맞추는 핸들.
 // 버튼 자리 윗선을 위아래로 끌면 높이가 바뀌고, 그 값을 dvh 로 바로 보여 준다. 이 기기에만 기억한다(localStorage).
-// 맞는 값을 찾으면 content/config.ts 의 paging.controlsHeight 에 옮기고 이 핸들은 지운다
+// 기본값은 content/config.ts 의 paging.controlsHeight. reset 을 누르면 그 값으로 돌아간다
 const HEIGHT_KEY = "texi.controlsHeight";
 
 function setControlsHeight(dvh: number | null) {

@@ -65,7 +65,7 @@ Long text is read in pages instead of scrolling.
 
 - Pages are filled to the edge. A word cut at the end of a page stays there, and the next page starts by showing the whole word again
 - The whole text is one paragraph; blank lines become a single space
-- Focus moves one sentence at a time. The focused sentence is dark (1), other readable text is faint (0.6), unrevealed text fainter (0.25)
+- Focus moves one sentence at a time. The focused sentence is dark (1), other readable text is faint (0.3), unrevealed text fainter (0.12)
 - While text is being written, focus follows it. Going back stops following; returning to the end resumes it
 - Desktop: ← → sentence, ↑ ↓ page, with a faint hint line. Mobile: two bars where the keyboard would be. Upper bar « page », lower bar ‹ sentence ›; each half of a bar is a button
 - No tap or swipe to turn pages, only buttons and arrow keys

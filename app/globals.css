@@ -259,7 +259,7 @@ body {
   gap: 4dvh;
 }
 
-/* 임시: 버튼 자리 높이 핸들 (components/pager.tsx 의 ControlsHandle). 버튼 자리 윗선에 걸쳐 있다 */
+/* 버튼 자리 높이 핸들 (components/pager.tsx 의 ControlsHandle). 버튼 자리 윗선에 걸쳐 있다 */
 [data-touch] .pager-controls {
   position: relative;
 }

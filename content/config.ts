@@ -55,10 +55,10 @@ export const config = {
 
   // Paging (components/pager.tsx, example at /paging). The focused sentence is 1 (unchanged)
   paging: {
-    pastOpacity: 0.6, // Readable sentences outside the focus
-    hiddenOpacity: 0.25, // Not-yet-revealed (scrambled) text, for a scramble effect
+    pastOpacity: 0.3, // Readable sentences outside the focus
+    hiddenOpacity: 0.12, // Not-yet-revealed (scrambled) text, for a scramble effect
     charMs: 20, // Typing speed for long text. 0 shows it all at once
-    controlsHeight: "40dvh", // Mobile button area: the room the keyboard takes up, used for buttons when it's closed
+    controlsHeight: "52.7dvh", // Mobile button area: the room the keyboard takes up, used for buttons when it's closed. Drag the dashed line on a phone to find yours
     flipMs: 260, // Slide-in time when the page changes
   },
 };
