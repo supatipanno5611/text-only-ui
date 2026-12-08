@@ -11,19 +11,19 @@ npm install
 npm run dev   # http://localhost:3100
 ```
 
-The home page is a short tour. Each question shows one feature:
+The home page is a short tour: each question asks you to try one feature.
 
-| Question | Feature | Things to try |
+| The page asks you to | Feature | What happens |
 | --- | --- | --- |
-| What are you curious about these days? | Free text, default answer | Wait a few seconds: a faint default appears. Press Enter on an empty answer to use it |
-| What made you think of {1}? | Earlier answers in later lines | `{1}` is your first answer |
-| What year were you born? | Year format | `95`, `'95`, `born in 1995` → rewritten to `1995` |
-| How tall are you? | Number + unit, retry | `172` → `172 cm`. Type `very tall` to be asked again |
-| When did you last take a real day off? | Date format | `2026-11-21`, `11/21/2026`, `nov 21` |
-| What time do you usually wake up? | Time format | `7`, `730`, `7:30am`, `half past 7` → `7:30 AM` |
-| And what do you drink first? | Choice | Options appear faintly. `c` is enough for Coffee; empty Enter asks again |
+| Type anything | Free text | `hello` shows as `Hello.`: capital letter and period added on screen |
+| Wait, then press Enter on nothing | Earlier answers, default answer | Your first answer comes back in the question (`{1}`). After a few idle seconds a faint default appears; an empty Enter picks it |
+| Type a year | Year format | `95` is rewritten to `1995` |
+| Type a number in cm, a word first | Number + unit, retry | A word is asked again; `172` becomes `172 cm` |
+| Type a date | Date format | `2026-11-21`, `11/21/2026`, `nov 21` → `November 21, 2026` |
+| Type a time | Time format | `1930`, `7pm`, `half past 7` → `7:30 PM` |
+| Pick one | Choice | Options appear faintly; one letter is enough (`t` → Time). An empty Enter asks again |
 
-Answers without punctuation get a period on screen. Once the conversation fills a page, it moves to the next one: move by sentence with ← →, by page with ↑ ↓ (buttons on mobile).
+Once the conversation fills a page, it moves to the next one: move by sentence with ← →, by page with ↑ ↓ (buttons on mobile).
 
 `/paging` shows the same paging on a long text (`content/sample.txt`).
 

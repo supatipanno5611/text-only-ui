@@ -2,7 +2,7 @@
 // {1}, {2} … inside a line become the 1st, 2nd … answer. (e.g. "What made you think of {1}?")
 // Add or remove as many questions as you like.
 //
-// The questions below are a tour: each one shows off one feature. Replace them with your own.
+// The questions below are a tour: each one asks the visitor to try one feature. Replace them with your own.
 
 import type { Format, FormatType } from "@/lib/formats";
 
@@ -26,45 +26,45 @@ export const copy = {
 
   // Shown one at a time, in order
   questions: [
-    // Free text, a default answer after a few idle seconds, and {1} in later lines
+    // Free text. Answers get a capital letter and a period on screen
     {
-      text: "What are you curious about these days?",
-      fallback: { shown: "Nothing in particular", fill: "that" },
+      text: "Hi. Type anything you like and press Enter.",
     },
+    // {1} brings back the 1st answer. A default answer shows up faintly after a few idle seconds
     {
-      text: "What made you think of {1}?",
-      fallback: { shown: "Hard to say", fill: "" },
+      text: "“{1}”: earlier answers can come back like that. Now type nothing, wait a few seconds, then press Enter.",
+      fallback: { shown: "This is a default answer", fill: "" },
     },
-    // Year: try 95 or '95. It is rewritten to 1995
+    // Year: 95 is rewritten to 1995
     {
-      text: "What year were you born?",
+      text: "Type a year. Two digits work too, like 95.",
       format: { type: "year" },
-      fallback: { shown: "I'd rather not say", fill: "" },
     },
-    // Number with a unit: try 172, or something that isn't a number to be asked again
+    // Number + unit: a word instead of a number is asked again
     {
-      text: "How tall are you?",
-      format: { type: "number", unit: "cm", min: 50, max: 250 },
+      text: "Now a number, in centimeters. Try a word first and see what happens.",
+      format: { type: "number", unit: "cm", min: 1, max: 1000 },
     },
-    // Date: try 2026-11-21, 11/21/2026 or nov 21
+    // Date: 2026-11-21, 11/21/2026, nov 21 …
     {
-      text: "When did you last take a real day off?",
+      text: "Type a date, any way you usually write one.",
       format: { type: "date" },
     },
-    // Time: try 7, 730, 7:30am or half past 7
+    // Time: 1930, 7pm, half past 7 …
     {
-      text: "What time do you usually wake up?",
+      text: "Type a time, like 1930, 7pm or half past 7.",
       format: { type: "time" },
     },
-    // Choice: the options appear faintly as soon as the question ends. Type c or t
+    // Choice: the options appear faintly as soon as the question ends
     {
-      text: "And what do you drink first?",
-      format: { type: "choice", options: ["Coffee", "Tea", "Water"] },
+      text: "Last one: which did you like best? One letter is enough.",
+      format: { type: "choice", options: ["Year", "Number", "Date", "Time"] },
     },
   ] as Question[],
 
   // The line after the last answer. No more input after this
-  ending: "Thank you for telling me. Let's keep talking about {1}.",
+  ending:
+    "{7}, good pick. That's the tour. Read it back sentence by sentence, then write your own questions in content/copy.ts.",
 
   // Placeholder hint for the default answer (screen readers read it)
   skipHint: "press Enter to use this",
