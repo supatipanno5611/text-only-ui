@@ -25,6 +25,14 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+/* 문서는 스크롤하지 않는다. 키보드가 떠도 화면이 밀려 올라가지 않게 */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .turn {
   margin: 0 0 1.2em;
   text-align: justify;
@@ -103,11 +111,12 @@ body {
 }
 
 /* 실제로 키보드 입력을 받는 칸. 화면에는 안 보이고 글자는 본문에 그린다.
-   16px 이상이어야 iOS 가 확대하지 않는다 */
+   16px 이상이어야 iOS 가 확대하지 않는다.
+   맨 위에 둔다: 아래에 두면 키보드가 뜰 때 브라우저가 이 칸을 보이려고 화면 전체를 위로 밀어 올린다 */
 .input-sink {
   position: fixed;
   left: 0;
-  bottom: 0;
+  top: 0;
   width: 1px;
   height: 1px;
   padding: 0;
