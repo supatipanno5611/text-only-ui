@@ -1,0 +1,315 @@
+/* 글씨체 파일. 바꾸려면 이 줄과 content/config.ts 의 font.family 를 같이 바꾼다 */
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+
+/* --font-family, --font-weight, --past-opacity, --fade-ms 는 content/config.ts 에서 layout 이 채운다 */
+:root {
+  color-scheme: light;
+  --bg: #fff;
+  --fg: #000;
+  /* 모바일 22px → PC 40px 사이에서 화면 폭에 따라 */
+  --text-size: clamp(1.375rem, 0.95rem + 1.9vw, 2.5rem);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-family);
+  font-weight: var(--font-weight);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+.turn {
+  margin: 0 0 1.2em;
+  text-align: justify;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  white-space: pre-wrap;
+}
+
+/* 정렬 방식. content/config.ts 의 align 이 대화 화면(main.pager)의 data-align 으로 들어온다 */
+[data-align="justify-char"] .turn {
+  word-break: normal;
+}
+
+[data-align="justify-inter"] .turn {
+  text-justify: inter-character;
+}
+
+[data-align="pretty"] .turn {
+  text-align: left;
+  text-wrap: pretty;
+}
+
+[data-align="center"] .turn {
+  text-align: center;
+  text-wrap: pretty;
+}
+
+@media (max-width: 767px) {
+  [data-align="responsive"] .turn {
+    text-align: left;
+    text-wrap: pretty;
+  }
+}
+
+.past {
+  opacity: var(--past-opacity);
+  transition: opacity var(--fade-ms) ease;
+}
+
+.now {
+  opacity: 1;
+  transition: opacity var(--fade-ms) ease;
+}
+
+/* 기본 답. 커서 뒤에 흐리게 나타나고, 한 글자라도 치면 사라진다 */
+.hint {
+  opacity: var(--past-opacity);
+  animation: hint-in var(--fade-ms) ease;
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.caret {
+  display: inline-block;
+  width: 0.06em;
+  height: 1.05em;
+  margin-left: 0.04em;
+  vertical-align: -0.15em;
+  background: currentColor;
+  animation: blink 1s steps(1) infinite;
+}
+
+.caret.typing {
+  animation: none;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* 실제로 키보드 입력을 받는 칸. 화면에는 안 보이고 글자는 본문에 그린다.
+   16px 이상이어야 iOS 가 확대하지 않는다 */
+.input-sink {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  resize: none;
+  caret-color: transparent;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .past,
+  .now {
+    transition: none;
+  }
+  .caret {
+    animation: none;
+  }
+}
+
+/* 쪽 넘김 (components/pager.tsx). 진하기·버튼 자리 높이는 content/config.ts 의 paging */
+.pager {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.pager-page {
+  flex: 1;
+  min-height: 0;
+  padding: 6dvh 24px 2dvh;
+}
+
+.pager-box {
+  position: relative;
+  max-width: 22em;
+  height: 100%;
+  margin: 0 auto;
+  font-size: var(--text-size);
+  /* 대화에서 치는 답이 쪽을 넘치면 쪽 안에서만 스크롤. 스크롤바가 폭을 바꾸면 쪽이 다시 나뉘므로 숨긴다 */
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.pager-box::-webkit-scrollbar {
+  display: none;
+}
+
+/* 대화 화면(components/dialogue.tsx)은 정렬 방식(.turn)을 그대로 따른다 */
+.pager-text.turn {
+  margin: 0;
+}
+
+.dialogue-page {
+  cursor: text;
+}
+
+/* 쪽 안은 글자 단위 줄바꿈 + 양쪽 맞춤. 쪽 끝 단어 잘림은 lib/paging.ts 가 막는다 */
+.pager-text {
+  line-height: 1.55;
+  letter-spacing: -0.01em;
+  text-align: justify;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.pager-text p {
+  margin: 0;
+}
+
+.pager-text .now,
+.pager-text .past,
+.pager-text .hidden {
+  transition: opacity var(--fade-ms) ease;
+}
+
+.pager-text .past {
+  opacity: var(--paging-past);
+}
+
+.pager-text .hidden {
+  opacity: var(--paging-hidden);
+}
+
+.pager-measure {
+  position: absolute;
+  inset: 0 0 auto 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.pager-flip {
+  animation: pager-in var(--paging-flip-ms) ease both;
+}
+
+.pager-flip[data-dir="prev"] {
+  animation-name: pager-in-prev;
+}
+
+@keyframes pager-in {
+  from { opacity: 0; transform: translateX(24px); }
+}
+
+@keyframes pager-in-prev {
+  from { opacity: 0; transform: translateX(-24px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pager-flip { animation: none; }
+}
+
+.pager-controls {
+  flex: none;
+  padding: 8px 24px 16px;
+  text-align: center;
+}
+
+/* 모바일: 키보드가 뜰 자리를 버튼 자리로 쓴다 */
+[data-touch] .pager-controls {
+  height: var(--paging-controls);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4dvh;
+}
+
+/* 막대 두 줄. 버튼은 막대를 반씩 나눠 가지고, 글자는 막대 양 끝에 둔다. 어디를 눌러도 가까운 쪽 버튼이 눌린다 */
+.pager-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.pager-row button {
+  flex: 1;
+  min-height: 64px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 2.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pager-row button:first-child {
+  text-align: left;
+}
+
+.pager-row button:last-child {
+  text-align: right;
+}
+
+/* ‹ › 사이 가는 금 */
+.pager-sents button + button {
+  position: relative;
+}
+
+.pager-sents button + button::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 25%;
+  bottom: 25%;
+  border-left: 1px solid currentColor;
+  opacity: 0.15;
+}
+
+/* « » 와 쪽 번호는 ‹ › 보다 흐리고 낮게 */
+.pager-pages {
+  align-items: center;
+  opacity: 0.4;
+}
+
+.pager-pages button {
+  min-height: 44px;
+  font-size: 1.75rem;
+}
+
+.pager-pages span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.pager-guide {
+  margin: 0;
+  font-size: 0.875rem;
+  opacity: 0.45;
+}
+
+.pager-guide span {
+  margin-left: 1em;
+  font-variant-numeric: tabular-nums;
+}

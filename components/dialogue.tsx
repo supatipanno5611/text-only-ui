@@ -1,0 +1,377 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react";
+import { copy } from "@/content/copy";
+import { ALIGNS, config } from "@/content/config";
+import type { Align } from "@/content/config";
+import { ghostFor, inputModeFor, parseAnswer, retryText } from "@/lib/formats";
+import type { Span } from "@/lib/paging";
+import { PagerControls, pageParts, usePagerFocus, usePages, useTouch } from "@/components/pager";
+
+// typing: 페이지 문장(질문·다시 묻기·마무리)이 한 글자씩 나오는 중
+// answering: 사용자 답을 받는 중
+// writing: 낸 답을 정해진 모양으로 고쳐 쓰는 중 (2000 → 2000년.)
+// done: 마무리 문장까지 끝남
+type Phase = "typing" | "answering" | "writing" | "done";
+
+// 다 써진 문장 조각. 페이지 말과 사용자 말이 한 문단에 차례로 이어진다
+type Seg = { by: "page" | "user"; text: string };
+
+// "{1}" → 1번째 답
+function fill(template: string, answers: string[]) {
+  return template.replace(/\{(\d+)\}/g, (_, n: string) => answers[Number(n) - 1] ?? "");
+}
+
+const PUNCTUATION = /[.,?!…。]/;
+
+const CLOSERS = "\"'”’)）」』]}>";
+const EMOJI = /\p{Extended_Pictographic}/u;
+
+// 답 끝에 문장부호가 없으면 마침표를 붙인다. 닫는 따옴표·괄호가 있으면 그 바깥에
+function punctuate(answer: string) {
+  const { enabled, mark, endMarks, skipEndings } = config.autoPeriod;
+  if (!enabled) return answer;
+  const chars = Array.from(answer);
+  let end = chars.length;
+  while (end > 0 && CLOSERS.includes(chars[end - 1])) end--;
+  const core = chars.slice(0, end).join("").replace(/[️‍]+$/, "");
+  if (!core) return answer;
+  const last = Array.from(core).at(-1)!;
+  if (endMarks.includes(last) || EMOJI.test(last)) return answer;
+  if (skipEndings.some((s) => core.endsWith(s))) return answer;
+  return answer + mark;
+}
+
+// 답 첫 글자가 영어 소문자면 대문자로 (the stars → The stars). 화면에만, {1} 에는 원래 답이 들어간다
+function capitalize(answer: string) {
+  if (!config.autoCapitalize) return answer;
+  return answer.replace(/^(["'“‘(]*)([a-z])/, (_, open: string, ch: string) => open + ch.toUpperCase());
+}
+
+// 화면에 보일 답 모양
+function shape(answer: string) {
+  return capitalize(punctuate(answer));
+}
+
+function reducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function Dialogue() {
+  const total = copy.questions.length;
+  const [segs, setSegs] = useState<Seg[]>([]);
+  const [live, setLive] = useState(""); // 지금 써지고 있는 조각
+  const [phase, setPhase] = useState<Phase>("typing");
+  const [step, setStep] = useState(0); // 0 ~ total-1: 질문, total: 마무리 문장
+  const [draft, setDraft] = useState("");
+  const [hintVisible, setHintVisible] = useState(false);
+  const [align, setAlign] = useState<Align>(config.align);
+
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const phaseRef = useRef<Phase>("typing");
+  const stepRef = useRef(0);
+  const fillsRef = useRef<string[]>([]); // 뒤 문구의 {n} 에 들어갈 말
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const pendingSubmit = useRef(false);
+
+  const question = step < total ? copy.questions[step] : undefined;
+  const format = question?.format;
+  const fallback = question?.fallback;
+  const lastPage = [...segs].reverse().find((s) => s.by === "page")?.text ?? "";
+
+  function go(p: Phase) {
+    phaseRef.current = p;
+    setPhase(p);
+  }
+
+  function later(fn: () => void, ms: number) {
+    timers.current.push(setTimeout(fn, ms));
+  }
+
+  // from 을 to 로 고쳐 쓴다: 같은 앞부분은 두고, 다른 뒷부분을 지운 뒤 새로 친다
+  function write(from: string, to: string, done: () => void) {
+    if (reducedMotion()) {
+      setLive(to);
+      done();
+      return;
+    }
+    const target = Array.from(to);
+    let cur = Array.from(from);
+    let keep = 0;
+    while (keep < cur.length && keep < target.length && cur[keep] === target[keep]) keep++;
+    const tick = () => {
+      if (cur.length > keep) {
+        cur = cur.slice(0, -1);
+        setLive(cur.join(""));
+        later(tick, config.typing.deleteMs);
+        return;
+      }
+      if (cur.length >= target.length) {
+        done();
+        return;
+      }
+      const ch = target[cur.length];
+      cur = [...cur, ch];
+      setLive(cur.join(""));
+      if (cur.length >= target.length) done();
+      else later(tick, config.typing.charMs + (PUNCTUATION.test(ch) ? config.typing.punctuationPauseMs : 0));
+    };
+    setLive(from);
+    later(tick, from === to ? 0 : config.typing.charMs);
+  }
+
+  // 답 없이 Enter 를 누르면 같은 질문을 다른 말로 다시 묻는다
+  function askAgain(text: string) {
+    setHintVisible(false);
+    say(text, "answering");
+  }
+
+  // 페이지가 한 문장을 말한다
+  function say(text: string, after: Phase) {
+    go("typing");
+    write("", text, () => {
+      setSegs((prev) => [...prev, { by: "page", text }]);
+      setLive("");
+      go(after);
+    });
+  }
+
+  function ask(n: number) {
+    stepRef.current = n;
+    setStep(n);
+    if (n >= total) say(fill(copy.ending, fillsRef.current), "done");
+    else say(fill(copy.questions[n].text, fillsRef.current), "answering");
+  }
+
+  // 처음 접속하면 첫 질문. ?align=pretty: 정렬 방식을 잠깐 바꿔 본다
+  useEffect(() => {
+    const a = new URLSearchParams(window.location.search).get("align");
+    if (a && (ALIGNS as readonly string[]).includes(a)) setAlign(a as Align);
+    later(() => ask(0), config.typing.startDelayMs);
+    const list = timers.current;
+    return () => {
+      list.forEach(clearTimeout);
+      list.length = 0;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 질문이 다 나오고 몇 초 지나면 기본 답을 흐리게 보여준다
+  useEffect(() => {
+    if (phase !== "answering" || !fallback) return;
+    const timer = setTimeout(() => setHintVisible(true), config.fallback.delayMs);
+    return () => clearTimeout(timer);
+  }, [phase, fallback, segs.length]);
+
+  // PC 는 들어오자마자 입력 가능. 모바일은 화면을 한 번 눌러야 키보드가 뜬다
+  useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // 숫자 질문이면 숫자 키패드로. 키보드가 이미 떠 있으면 다시 띄워야 바뀐다
+  const inputMode = inputModeFor(format);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el || document.activeElement !== el) return;
+    el.blur();
+    el.focus({ preventScroll: true });
+  }, [inputMode]);
+
+  function submit(value: string) {
+    if (phaseRef.current !== "answering") return;
+    const n = stepRef.current;
+    const q = copy.questions[n];
+    const raw = value.replace(/\s+/g, " ").trim();
+
+    // 빈 답: 기본 답이 있으면 그걸로, 없으면 무시
+    let result: { shown: string; fill: string } | null;
+    if (!raw) {
+      if (!q.fallback) {
+        if (q.format?.type === "choice") askAgain(retryText(q.format, copy.retry));
+        return;
+      }
+      result = q.fallback;
+    } else if (q.format) {
+      result = parseAnswer(q.format, raw);
+    } else {
+      result = { shown: raw, fill: raw };
+    }
+
+    go("writing");
+    resume();
+    setDraft("");
+    setHintVisible(false);
+
+    // 양식에 안 맞으면 쓴 그대로 두고, 페이지가 문장으로 다시 묻는다
+    if (!result) {
+      const text = shape(raw);
+      write(raw, text, () => {
+        setSegs((prev) => [...prev, { by: "user", text }]);
+        setLive("");
+        later(() => say(retryText(q.format!, copy.retry), "answering"), config.typing.nextDelayMs);
+      });
+      return;
+    }
+
+    const shown = shape(result.shown);
+    const fillText = result.fill;
+    write(raw, shown, () => {
+      fillsRef.current[n] = fillText;
+      setSegs((prev) => [...prev, { by: "user", text: shown }]);
+      setLive("");
+      later(() => ask(n + 1), config.typing.nextDelayMs);
+    });
+  }
+
+  function onChange(e: ChangeEvent<HTMLTextAreaElement>) {
+    if (phaseRef.current !== "answering") return;
+    const value = e.target.value;
+    // 모바일 키보드의 Enter 는 keydown 없이 줄바꿈으로만 들어오기도 한다
+    if (value.includes("\n")) {
+      submit(value.replace(/\n/g, ""));
+      return;
+    }
+    resume(); // 답을 치면 초점이 다시 그 답으로
+    setDraft(value);
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key !== "Enter") return;
+    // 한글 조합 중 Enter: 조합이 끝난 뒤 제출
+    if (e.nativeEvent.isComposing || e.keyCode === 229) {
+      pendingSubmit.current = true;
+      return;
+    }
+    e.preventDefault();
+    submit(e.currentTarget.value);
+  }
+
+  function onCompositionEnd() {
+    if (!pendingSubmit.current) return;
+    pendingSubmit.current = false;
+    setTimeout(() => submit(inputRef.current?.value ?? ""), 0);
+  }
+
+  // 커서는 항상 맨 끝
+  function keepCaretAtEnd(e: { currentTarget: HTMLTextAreaElement }) {
+    const el = e.currentTarget;
+    const end = el.value.length;
+    if (el.selectionStart !== end || el.selectionEnd !== end) el.setSelectionRange(end, end);
+  }
+
+  const answering = phase === "answering";
+  // 보기 질문이면 보기를 늘어놓은 말 (연인, 부부, 썸)
+  const choices = format?.type === "choice" ? format.options.join(", ") : "";
+  // 커서 뒤 흐린 글자: 치는 중이면 양식 단위(년, cm …)나 보기의 나머지 글자.
+  // 아무것도 안 쳤으면 보기 질문은 보기 목록(질문이 끝나자마자), 아니면 몇 초 뒤 기본 답
+  const ghost = draft
+    ? format
+      ? ghostFor(format, draft)
+      : ""
+    : !answering
+      ? ""
+      : choices || (hintVisible && fallback ? fallback.shown : "");
+  // 화면 읽기 프로그램은 흐린 글자를 읽지 않으므로, 보기는 질문 뒤에 이어서 읽어 준다
+  const spoken = answering && choices ? `${lastPage} ${choices}` : lastPage;
+
+  // 쪽 넘김. 페이지 말 한 조각, 사용자 답 하나가 각각 한 문장이고, 모두 한 문단으로 이어진다.
+  // 페이지가 쓰는 중인 말(live)도 쪽에 넣어 재므로, 쪽이 차면 저절로 다음 쪽으로 넘어간다.
+  // 사용자가 치는 답(draft)은 재지 않는다: 쪽을 넘치면 그 쪽 안에서 스크롤되고, 내고 나면 다음 쪽으로 간다
+  const showLive = phase !== "done";
+  const writingLive = (phase === "typing" || phase === "writing") && live !== "";
+  const { text, sents } = useMemo(() => {
+    const all = segs.map((s) => s.text);
+    if (writingLive) all.push(live);
+    const spans: Span[] = [];
+    let at = 0;
+    for (const t of all) {
+      spans.push({ start: at, end: at + t.length });
+      at += t.length + 1;
+    }
+    return { text: all.join(" "), sents: spans };
+  }, [segs, live, writingLive]);
+  const touch = useTouch();
+  const pages = usePages(text, boxRef, measureRef);
+  const { ready, view, dir, livePage, focusSent, follow, moves, resume } = usePagerFocus(
+    pages,
+    sents,
+    text.length,
+    answering && draft !== "",
+  );
+  const onLast = !ready || view === pages.length - 1;
+
+  // 초점이 간 문장만 검게, 나머지는 흐리게. 치는 중인 답도 한 문장이다
+  const classOf = (s: number) => (s === focusSent ? "now" : "past");
+  const parts = ready ? pageParts(text, sents, pages[view], text.length, classOf) : null;
+
+  // 넘친 답은 쪽 안에서 끝이 보이게. 쪽이 바뀌면 맨 위부터
+  useEffect(() => {
+    const b = boxRef.current;
+    if (b) b.scrollTop = onLast ? b.scrollHeight : 0;
+  }, [draft, ghost, view, onLast]);
+
+  // 화면을 누르면 입력칸으로 (모바일은 키보드가 뜬다). 버튼을 누를 땐 빼고
+  function focusInput(e: MouseEvent) {
+    if ((e.target as Element).closest(".pager-controls")) return;
+    inputRef.current?.focus({ preventScroll: true });
+  }
+
+  return (
+    <main className="pager" data-align={align} data-touch={touch ? "" : undefined} onClick={focusInput}>
+      <div className="pager-page dialogue-page">
+        <div className="pager-box" ref={boxRef}>
+          <div key={view} className="pager-text turn pager-flip" data-dir={dir}>
+            <p>
+              {parts}
+              {showLive && onLast && (
+                <>
+                  {answering && (
+                    <>
+                      {text && " "}
+                      <span className={follow ? "now" : "past"}>{draft}</span>
+                    </>
+                  )}
+                  <span className={answering ? "caret" : "caret typing"} aria-hidden="true" />
+                  {ghost && (
+                    <span className="hint" aria-hidden="true">
+                      {ghost}
+                    </span>
+                  )}
+                </>
+              )}
+            </p>
+          </div>
+          <div ref={measureRef} className="pager-text turn pager-measure" aria-hidden="true" />
+        </div>
+      </div>
+      <PagerControls touch={touch} page={view} pages={livePage + 1} moves={moves} />
+
+      <textarea
+        ref={inputRef}
+        className="input-sink"
+        value={draft}
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+        onCompositionEnd={onCompositionEnd}
+        onSelect={keepCaretAtEnd}
+        disabled={phase === "done"}
+        rows={1}
+        inputMode={inputMode}
+        aria-label={spoken}
+        placeholder={fallback ? `${fallback.shown} (${copy.skipHint})` : undefined}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        enterKeyHint="send"
+      />
+
+      <p className="sr-only" aria-live="polite">
+        {answering || phase === "done" ? spoken : ""}
+      </p>
+    </main>
+  );
+}

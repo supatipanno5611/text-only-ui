@@ -1,0 +1,27 @@
+This is sample text for trying out paging. To use your own, edit content/sample.txt or pass different text to Pager.
+
+When a long piece of writing keeps scrolling down one endless screen, readers keep losing their place. So texi splits it into pages. When a page fills up, the text moves on to the next page by itself and keeps writing there. You can go back to earlier pages, the way you would flip back through a book.
+
+Every page is filled to the edge. Lines wrap normally, but if a word would be cut off on the last line of a page, the whole word moves to the top of the next page instead. A word is never split across two pages. Within a page, a word may still be hyphenated at the end of a line, because your eye follows it straight onto the next line.
+
+The whole text is one paragraph. Blank lines in the original are joined with a single space. That keeps the same shape as the dialogue screen, where questions and answers flow on in one paragraph.
+
+You move your focus one sentence at a time. Only the focused sentence is dark; the others are faint. That stays true when you go back to an earlier page. If a sentence runs across two pages, moving to the next sentence takes you to its part on the next page.
+
+On a phone there are two bars at the bottom of the screen. The upper bar turns pages, and the lower one, closer to your thumb, moves between sentences. Tap the left half of a bar to go back and the right half to go forward. The page buttons and page number are fainter than the sentence buttons, because the sentence buttons are the ones you press most. The buttons sit where the keyboard would be. Page height is set to the height with the keyboard open, so pages don't get split again every time the keyboard opens or closes. When it is closed, the buttons use the space it leaves.
+
+On a computer there are no buttons. The left and right arrow keys move between sentences, and the up and down arrow keys turn pages. A short, faint line at the bottom says so. Even with an input field on the page, the caret is always held at the end of the text, so the arrow keys never get in the way of typing.
+
+Tapping anywhere or swiping sideways does not turn pages. Telling a tap from a swipe leads to accidental page turns, and to pages changing when you only meant to select some text. Only buttons and arrow keys move you.
+
+While text is being written, the focus follows the sentence being written. Go back to look at an earlier page and the focus stops following; come back to the sentence being written and it picks up again. The page number shows the page you are on and how many pages have been written so far.
+
+If an answer you are typing overflows a page, the page scrolls while you type and moves to the next page once you send it. A page turning in the middle of typing makes it easy to lose track of what you were writing.
+
+There are three levels of darkness. The focused sentence is fully dark, other readable sentences are a little faint, and text not yet revealed is very faint. All three values live under paging in content/config.ts. Button names and the hint line are under paging in content/copy.ts.
+
+The page-splitting math lives separately in lib/paging.ts. It fills a hidden box of the same width and font with the text, finds the first character that goes past the page height, and cuts there. It measures again once the font has loaded and whenever the screen size changes, so changing the font or text size keeps the pages right.
+
+To add paging to another screen, you can take just PagerControls. The buttons and arrow keys call the same four moves: previous sentence, next sentence, previous page and next page. What those moves do is up to the screen that uses them.
+
+If you have read this far, you have seen roughly how paging works. Once you reach the last sentence, it goes no further.
