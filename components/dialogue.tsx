@@ -9,16 +9,16 @@ import type { Align } from "@/content/config";
 import { ghostFor, parseAnswer, retryText } from "@/lib/formats";
 import type { Span } from "@/lib/paging";
 import { fontReady, loadFont, preloadHangul } from "@/lib/fonts";
-import { PagerControls, pageParts, usePagerFocus, usePages, useTouch } from "@/components/pager";
+import { PagerControls, pageParts, unlink, usePagerFocus, usePages, useTouch, type Link } from "@/components/pager";
 
 // typing: 페이지 문장(질문·다시 묻기·마무리)이 한 글자씩 나오는 중
 // answering: 사용자 답을 받는 중
-// writing: 낸 답을 정해진 모양으로 고쳐 쓰는 중 (2000 → 2000년.)
+// writing: 낸 답을 정해진 모양으로 고쳐 쓰는 중 (172 → 172cm.)
 // done: 마무리 문장까지 끝남
 type Phase = "typing" | "answering" | "writing" | "done";
 
 // 다 써진 문장 조각. 페이지 말과 사용자 말이 한 문단에 차례로 이어진다
-type Seg = { by: "page" | "user"; text: string };
+type Seg = { by: "page" | "user"; text: string; links?: Link[] };
 
 // "{1}" → 1번째 답
 function fill(template: string, answers: string[]) {
@@ -65,7 +65,7 @@ function languageOf(raw: string): Lang | null {
 }
 
 // 한국어로 갈 때 미리 받아 둘 글자: 한국어 문구 전부 + 답을 고쳐 쓸 때 나오는 말
-const KO_TEXT = [...copy.ko.questions.map((q) => q.text), copy.ko.ending, ...Object.values(copy.ko.retry), "오전 오후 년 월 일 시 분"].join("");
+const KO_TEXT = [...copy.ko.questions.map((q) => q.text), copy.ko.ending, ...Object.values(copy.ko.retry), "오전 오후 년 월 일 시 분 예 아니요 원 달러 개월 주 초 만점에 점"].join("");
 
 function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -77,6 +77,7 @@ export function Dialogue() {
   const total = c.questions.length;
   const [segs, setSegs] = useState<Seg[]>([]);
   const [live, setLive] = useState(""); // 지금 써지고 있는 조각
+  const [liveLinks, setLiveLinks] = useState<Link[]>([]); // 그 조각 속 링크 ([여기](주소))
   const [phase, setPhase] = useState<Phase>("typing");
   const [step, setStep] = useState(-1); // -1: 언어 질문, 0 ~ total-1: 질문, total: 마무리 문장
   const [draft, setDraft] = useState(""); // 입력칸의 값
@@ -172,10 +173,14 @@ export function Dialogue() {
   }
 
   // 페이지가 한 문장을 말한다
-  function say(text: string, after: Phase) {
+  // 말 속 [여기](주소) 는 "여기"만 쓰고 링크로 건다
+  function say(source: string, after: Phase) {
+    const { text, links } = unlink(source);
     go("typing");
+    setLiveLinks(links);
     write("", text, () => {
-      setSegs((prev) => [...prev, { by: "page", text }]);
+      setSegs((prev) => [...prev, { by: "page", text, links }]);
+      setLiveLinks([]);
       setLive("");
       go(after);
     });
@@ -232,7 +237,7 @@ export function Dialogue() {
     let result: { shown: string; fill: string } | null;
     if (!raw) {
       if (!q.fallback) {
-        if (q.format?.type === "choice") askAgain(retryText(q.format, cc.retry));
+        if (q.format?.type === "choice" || q.format?.type === "multi") askAgain(retryText(q.format, cc.retry));
         return;
       }
       result = q.fallback;
@@ -262,7 +267,9 @@ export function Dialogue() {
       return;
     }
 
-    const shown = shape(result.shown);
+    // 이메일·웹 주소는 대문자·마침표를 붙이지 않는다 (jo@gmail.com. 이 되지 않게)
+    const exact = q.format?.type === "email" || q.format?.type === "url";
+    const shown = exact ? result.shown : shape(result.shown);
     const fillText = result.fill;
     // 한국어를 고르면 한국어 글꼴을 받아 둔 뒤 다음 질문으로. 질문이 한 글자씩 나올 때도 깜빡이지 않게
     const fontsIn = n < 0 && fillText === "ko" ? preloadHangul(KO_TEXT) : Promise.resolve();
@@ -321,7 +328,7 @@ export function Dialogue() {
 
   const answering = phase === "answering";
   // 보기 질문이면 보기를 늘어놓은 말 (연인, 부부, 썸)
-  const choices = format?.type === "choice" ? format.options.join(", ") : "";
+  const choices = format?.type === "choice" || format?.type === "multi" ? format.options.join(", ") : "";
   // 커서 뒤 흐린 글자: 치는 중이면 양식 단위(년, cm …)나 보기의 나머지 글자.
   // 아무것도 안 쳤으면 보기 질문은 보기 목록(질문이 끝나자마자), 아니면 몇 초 뒤 기본 답
   const ghost = shownDraft
@@ -339,17 +346,18 @@ export function Dialogue() {
   // 사용자가 치는 답(draft)은 재지 않는다: 쪽을 넘치면 그 쪽 안에서 스크롤되고, 내고 나면 다음 쪽으로 간다
   const showLive = phase !== "done";
   const writingLive = (phase === "typing" || phase === "writing") && live !== "";
-  const { text, sents } = useMemo(() => {
-    const all = segs.map((s) => s.text);
-    if (writingLive) all.push(live);
+  const { text, sents, links } = useMemo(() => {
+    const all: Seg[] = writingLive ? [...segs, { by: "page", text: live, links: liveLinks }] : segs;
     const spans: Span[] = [];
+    const links: Link[] = [];
     let at = 0;
     for (const t of all) {
-      spans.push({ start: at, end: at + t.length });
-      at += t.length + 1;
+      spans.push({ start: at, end: at + t.text.length });
+      for (const l of t.links ?? []) links.push({ ...l, start: at + l.start, end: at + l.end });
+      at += t.text.length + 1;
     }
-    return { text: all.join(" "), sents: spans };
-  }, [segs, live, writingLive]);
+    return { text: all.map((t) => t.text).join(" "), sents: spans, links };
+  }, [segs, live, liveLinks, writingLive]);
   const touch = useTouch();
   const pages = usePages(text, boxRef, measureRef);
   const { ready, view, dir, livePage, focusSent, follow, moves, resume } = usePagerFocus(
@@ -362,7 +370,7 @@ export function Dialogue() {
 
   // 초점이 간 문장만 검게, 나머지는 흐리게. 치는 중인 답도 한 문장이다
   const classOf = (s: number) => (s === focusSent ? "now" : "past");
-  const parts = ready ? pageParts(text, sents, pages[view], text.length, classOf) : null;
+  const parts = ready ? pageParts(text, sents, pages[view], text.length, classOf, links) : null;
 
   // 넘친 답은 쪽 안에서 끝이 보이게. 쪽이 바뀌면 맨 위부터
   useEffect(() => {

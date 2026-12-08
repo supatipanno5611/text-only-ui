@@ -235,14 +235,58 @@ export function usePages(text: string, box: RefObject<HTMLElement | null>, measu
   return pages;
 }
 
+// 글 속 링크. start~end 글자가 href 로 간다
+export type Link = { start: number; end: number; href: string };
+
+// "[여기](https://…)" → 글에는 "여기"만 남기고, 그 자리를 링크로 적어 둔다
+export function unlink(source: string): { text: string; links: Link[] } {
+  const links: Link[] = [];
+  let text = "";
+  let at = 0;
+  for (const m of source.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)) {
+    text += source.slice(at, m.index);
+    links.push({ start: text.length, end: text.length + m[1].length, href: m[2] });
+    text += m[1];
+    at = m.index + m[0].length;
+  }
+  return { text: text + source.slice(at), links };
+}
+
+// a~b 글자를 그리되, 링크와 겹치는 곳은 <a> 로. 쪽이나 문장 경계에서 잘린 조각도 같은 주소로 간다
+function linked(text: string, a: number, b: number, key: string, links: Link[]): ReactNode {
+  const out: ReactNode[] = [];
+  let at = a;
+  for (const l of links) {
+    if (l.end <= a || l.start >= b) continue;
+    const x = Math.max(a, l.start);
+    const y = Math.min(b, l.end);
+    if (x > at) out.push(text.slice(at, x));
+    out.push(
+      <a key={`${key}-${l.start}`} href={l.href} target="_blank" rel="noopener noreferrer">
+        {text.slice(x, y)}
+      </a>,
+    );
+    at = y;
+  }
+  if (at < b) out.push(text.slice(at, b));
+  return out.length === 1 ? out[0] : <Fragment key={key}>{out}</Fragment>;
+}
+
 // 한 쪽에 든 글을 문장마다 span 으로 감싼다. stop 까지만(아직 안 써진 뒤는 뺀다).
 // 앞 쪽 끝에서 잘린 단어의 앞부분(lead)은 첫머리에 다시 보여 준다. 그 단어가 든 문장과 진하기가 같다
-export function pageParts(text: string, sents: Span[], pg: Page, stop: number, classOf: (sent: number) => string) {
+export function pageParts(
+  text: string,
+  sents: Span[],
+  pg: Page,
+  stop: number,
+  classOf: (sent: number) => string,
+  links: Link[] = [],
+) {
   const parts: ReactNode[] = [];
   if (pg.lead !== undefined && pg.lead < pg.start) {
     parts.push(
       <span key="lead" className={classOf(indexAt(sents, pg.lead))}>
-        {text.slice(pg.lead, pg.start)}
+        {linked(text, pg.lead, pg.start, "lead", links)}
       </span>,
     );
   }
@@ -252,15 +296,15 @@ export function pageParts(text: string, sents: Span[], pg: Page, stop: number, c
     const a = Math.max(pg.start, sents[s].start);
     const b = Math.min(end, sents[s].end);
     if (b <= a) continue;
-    if (a > at) parts.push(text.slice(at, a));
+    if (a > at) parts.push(linked(text, at, a, `gap${s}`, links));
     parts.push(
       <span key={s} className={classOf(s)}>
-        {text.slice(a, b)}
+        {linked(text, a, b, `s${s}`, links)}
       </span>,
     );
     at = b;
   }
-  if (end > at) parts.push(text.slice(at, end));
+  if (end > at) parts.push(linked(text, at, end, "end", links));
   return parts;
 }
 
@@ -319,7 +363,11 @@ export function usePagerFocus(pages: Page[], sents: Span[], liveEnd: number, tai
 }
 
 export function Pager({ text: raw, charMs = config.paging.charMs }: { text: string; charMs?: number }) {
-  const { text, sents } = useMemo(() => prepare(raw), [raw]);
+  // [여기](주소) 링크는 빼서 따로 둔다. 공백을 먼저 고르므로 prepare 가 글자 위치를 바꾸지 않는다
+  const { text, sents, links } = useMemo(() => {
+    const u = unlink(raw.replace(/\s+/g, " ").trim());
+    return { ...prepare(u.text), links: u.links };
+  }, [raw]);
   const touch = useTouch();
 
   const boxRef = useRef<HTMLDivElement>(null);
@@ -338,7 +386,7 @@ export function Pager({ text: raw, charMs = config.paging.charMs }: { text: stri
   const { ready, view, dir, livePage, focusSent, follow, moves } = usePagerFocus(pages, sents, typed);
 
   // 지금 보는 쪽. 써진 데까지만
-  const parts = ready ? pageParts(text, sents, pages[view], typed, (s) => (s === focusSent ? "now" : "past")) : null;
+  const parts = ready ? pageParts(text, sents, pages[view], typed, (s) => (s === focusSent ? "now" : "past"), links) : null;
   const spoken = ready && !follow ? text.slice(sents[focusSent].start, sents[focusSent].end) : "";
 
   return (

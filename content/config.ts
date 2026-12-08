@@ -25,7 +25,7 @@ export const config = {
     charMs: 60, // Per character
     punctuationPauseMs: 280, // Extra pause after . , ? !
     nextDelayMs: 500, // After an answer, before the next question
-    deleteMs: 35, // Per deleted character when an answer is rewritten (95 → 1995)
+    deleteMs: 35, // Per deleted character when an answer is rewritten (2026-11-21 → November 21, 2026)
   },
 
   // Default answer (fallback in content/copy.ts). Shown faintly after this long without input

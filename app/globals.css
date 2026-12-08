@@ -198,6 +198,16 @@ body {
   margin: 0;
 }
 
+/* 글 속 웹 주소 (components/pager.tsx 의 linked) */
+.pager-text a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 0.05em;
+  text-underline-offset: 0.15em;
+  /* 긴 주소가 통째로 다음 줄로 가면 앞줄이 양쪽 맞춤으로 벌어진다. 줄 끝에서 아무 데서나 끊는다 */
+  word-break: break-all;
+}
+
 /* 다 찬 쪽(마지막 쪽이 아닌 쪽)은 마지막 줄도 오른쪽 끝까지. 잘린 단어 앞부분이 쪽 끝에 붙는다 */
 .pager-text[data-full] p {
   text-align-last: justify;
