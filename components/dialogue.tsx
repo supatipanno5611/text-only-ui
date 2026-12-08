@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react";
 import { copy } from "@/content/copy";
 import { ALIGNS, config } from "@/content/config";
@@ -64,7 +64,10 @@ export function Dialogue() {
   const [live, setLive] = useState(""); // 지금 써지고 있는 조각
   const [phase, setPhase] = useState<Phase>("typing");
   const [step, setStep] = useState(0); // 0 ~ total-1: 질문, total: 마무리 문장
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(""); // 입력칸의 값
+  // 화면에 그리는 답. 줄어드는 변화(지우기)만 잠깐 늦게 따라간다.
+  // 일부 모바일 키보드는 한글을 조합할 때 지우고 다시 넣는데(ㅎ → "" → 하), 그 사이가 화면에 그려지면 깜빡인다
+  const [shownDraft, setShownDraft] = useState("");
   const [hintVisible, setHintVisible] = useState(false);
   const [align, setAlign] = useState<Align>(config.align);
 
@@ -76,6 +79,16 @@ export function Dialogue() {
   const fillsRef = useRef<string[]>([]); // 뒤 문구의 {n} 에 들어갈 말
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const pendingSubmit = useRef(false);
+  const composing = useRef(false);
+
+  useLayoutEffect(() => {
+    if (draft.length >= shownDraft.length) {
+      if (draft !== shownDraft) setShownDraft(draft);
+      return;
+    }
+    const timer = setTimeout(() => setShownDraft(draft), 50);
+    return () => clearTimeout(timer);
+  }, [draft, shownDraft]);
 
   const question = step < total ? copy.questions[step] : undefined;
   const format = question?.format;
@@ -206,6 +219,7 @@ export function Dialogue() {
     go("writing");
     resume();
     setDraft("");
+    setShownDraft("");
     setHintVisible(false);
 
     // 양식에 안 맞으면 쓴 그대로 두고, 페이지가 문장으로 다시 묻는다
@@ -253,13 +267,15 @@ export function Dialogue() {
   }
 
   function onCompositionEnd() {
+    composing.current = false;
     if (!pendingSubmit.current) return;
     pendingSubmit.current = false;
     setTimeout(() => submit(inputRef.current?.value ?? ""), 0);
   }
 
-  // 커서는 항상 맨 끝
+  // 커서는 항상 맨 끝. 한글 조합 중에 옮기면 조합이 끊기므로 그때는 두지 않는다
   function keepCaretAtEnd(e: { currentTarget: HTMLTextAreaElement }) {
+    if (composing.current) return;
     const el = e.currentTarget;
     const end = el.value.length;
     if (el.selectionStart !== end || el.selectionEnd !== end) el.setSelectionRange(end, end);
@@ -270,9 +286,9 @@ export function Dialogue() {
   const choices = format?.type === "choice" ? format.options.join(", ") : "";
   // 커서 뒤 흐린 글자: 치는 중이면 양식 단위(년, cm …)나 보기의 나머지 글자.
   // 아무것도 안 쳤으면 보기 질문은 보기 목록(질문이 끝나자마자), 아니면 몇 초 뒤 기본 답
-  const ghost = draft
+  const ghost = shownDraft
     ? format
-      ? ghostFor(format, draft)
+      ? ghostFor(format, shownDraft)
       : ""
     : !answering
       ? ""
@@ -302,7 +318,7 @@ export function Dialogue() {
     pages,
     sents,
     text.length,
-    answering && draft !== "",
+    answering && shownDraft !== "",
   );
   const onLast = !ready || view === pages.length - 1;
 
@@ -314,7 +330,7 @@ export function Dialogue() {
   useEffect(() => {
     const b = boxRef.current;
     if (b) b.scrollTop = onLast ? b.scrollHeight : 0;
-  }, [draft, ghost, view, onLast]);
+  }, [shownDraft, ghost, view, onLast]);
 
   // 화면을 누르면 입력칸으로 (모바일은 키보드가 뜬다). 버튼을 누를 땐 빼고
   function focusInput(e: MouseEvent) {
@@ -326,7 +342,7 @@ export function Dialogue() {
     <main className="pager" data-align={align} data-touch={touch ? "" : undefined} onClick={focusInput}>
       <div className="pager-page dialogue-page">
         <div className="pager-box" ref={boxRef}>
-          <div key={view} className="pager-text turn pager-flip" data-dir={dir}>
+          <div key={view} className="pager-text turn pager-flip" data-dir={dir} data-full={view < pages.length - 1 ? "" : undefined}>
             <p>
               {parts}
               {showLive && onLast && (
@@ -334,7 +350,7 @@ export function Dialogue() {
                   {answering && (
                     <>
                       {text && " "}
-                      <span className={follow ? "now" : "past"}>{draft}</span>
+                      <span className={follow ? "now" : "past"}>{shownDraft}</span>
                     </>
                   )}
                   <span className={answering ? "caret" : "caret typing"} aria-hidden="true" />
@@ -358,6 +374,7 @@ export function Dialogue() {
         value={draft}
         onChange={onChange}
         onKeyDown={onKeyDown}
+        onCompositionStart={() => (composing.current = true)}
         onCompositionEnd={onCompositionEnd}
         onSelect={keepCaretAtEnd}
         disabled={phase === "done"}

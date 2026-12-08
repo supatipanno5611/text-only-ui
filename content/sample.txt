@@ -2,7 +2,7 @@ This is sample text for trying out paging. To use your own, edit content/sample.
 
 When a long piece of writing keeps scrolling down one endless screen, readers keep losing their place. So texi splits it into pages. When a page fills up, the text moves on to the next page by itself and keeps writing there. You can go back to earlier pages, the way you would flip back through a book.
 
-Every page is filled to the edge. Lines wrap normally, but if a word would be cut off on the last line of a page, the whole word moves to the top of the next page instead. A word is never split across two pages. Within a page, a word may still be hyphenated at the end of a line, because your eye follows it straight onto the next line.
+Every page is filled to the edge, last line included. If a word is cut off at the end of a page, its first part stays where it is, and the next page starts by showing the whole word again, so you never have to piece a word together across a page turn. Within a page, a word may still be hyphenated at the end of a line, because your eye follows it straight onto the next line.
 
 The whole text is one paragraph. Blank lines in the original are joined with a single space. That keeps the same shape as the dialogue screen, where questions and answers flow on in one paragraph.
 

@@ -63,7 +63,7 @@ An answer that doesn't fit is left as typed, and the page asks again with the li
 
 Long text is read in pages instead of scrolling.
 
-- Pages are filled to the edge. A word that would be cut on a page's last line moves whole to the next page
+- Pages are filled to the edge. A word cut at the end of a page stays there, and the next page starts by showing the whole word again
 - The whole text is one paragraph; blank lines become a single space
 - Focus moves one sentence at a time. The focused sentence is dark (1), other readable text is faint (0.6), unrevealed text fainter (0.25)
 - While text is being written, focus follows it. Going back stops following; returning to the end resumes it

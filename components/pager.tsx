@@ -14,7 +14,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import type { ReactNode, RefObject } from "react";
 import { copy } from "@/content/copy";
 import { config } from "@/content/config";
-import { indexAt, paginate, piecesOf, prepare, type Span } from "@/lib/paging";
+import { indexAt, paginate, piecesOf, prepare, type Page, type Span } from "@/lib/paging";
 
 // 터치 기기인가. 모바일은 버튼, PC 는 키보드
 export function useTouch() {
@@ -61,6 +61,80 @@ export function useArrowKeys(moves: PagerMoves) {
   }, []);
 }
 
+// 임시: 모바일 버튼 자리(= 키보드가 덮을 자리) 높이를 손으로 끌어 맞추는 핸들.
+// 버튼 자리 윗선을 위아래로 끌면 높이가 바뀌고, 그 값을 dvh 로 바로 보여 준다. 이 기기에만 기억한다(localStorage).
+// 맞는 값을 찾으면 content/config.ts 의 paging.controlsHeight 에 옮기고 이 핸들은 지운다
+const HEIGHT_KEY = "texi.controlsHeight";
+
+function setControlsHeight(dvh: number | null) {
+  const root = document.documentElement.style;
+  if (dvh === null) root.setProperty("--paging-controls", config.paging.controlsHeight);
+  else root.setProperty("--paging-controls", `${dvh.toFixed(1)}dvh`);
+}
+
+function ControlsHandle({ nav }: { nav: RefObject<HTMLElement | null> }) {
+  const [shown, setShown] = useState({ dvh: 0, px: 0, vh: 0 });
+  const drag = useRef<{ y: number; h: number } | null>(null);
+
+  const read = useCallback(() => {
+    const el = nav.current;
+    if (!el) return;
+    const px = el.getBoundingClientRect().height;
+    const vh = window.innerHeight;
+    setShown({ dvh: (px / vh) * 100, px: Math.round(px), vh });
+  }, [nav]);
+
+  useEffect(() => {
+    const saved = Number(localStorage.getItem(HEIGHT_KEY));
+    if (saved > 0) setControlsHeight(saved);
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, [read]);
+
+  const move = (y: number) => {
+    const d = drag.current;
+    if (!d) return;
+    const vh = window.innerHeight;
+    const px = Math.max(80, Math.min(vh * 0.8, d.h - (y - d.y)));
+    setControlsHeight((px / vh) * 100);
+    read();
+  };
+
+  return (
+    <div
+      className="controls-handle"
+      onPointerDown={(e) => {
+        e.preventDefault(); // 입력칸 초점을 뺏지 않는다(키보드가 떠 있는 채로 맞출 수 있게)
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { y: e.clientY, h: nav.current?.getBoundingClientRect().height ?? 0 };
+      }}
+      onPointerMove={(e) => move(e.clientY)}
+      onPointerUp={() => {
+        drag.current = null;
+        localStorage.setItem(HEIGHT_KEY, String(shown.dvh));
+      }}
+      onPointerCancel={() => (drag.current = null)}
+    >
+      <span className="controls-handle-value">
+        {shown.dvh.toFixed(1)}dvh · {shown.px}px / {shown.vh}px
+      </span>
+      <button
+        type="button"
+        className="controls-handle-reset"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => {
+          localStorage.removeItem(HEIGHT_KEY);
+          setControlsHeight(null);
+          read(); // 높이 읽기가 바로 새 배치를 계산한다
+        }}
+      >
+        reset
+      </button>
+    </div>
+  );
+}
+
 export function PagerControls({
   touch,
   page,
@@ -74,10 +148,12 @@ export function PagerControls({
 }) {
   const t = copy.paging;
   const label = pages ? `${page + 1} / ${pages}` : "";
+  const navRef = useRef<HTMLElement>(null);
   return (
-    <nav className="pager-controls" aria-label={t.nav}>
+    <nav className="pager-controls" aria-label={t.nav} ref={navRef}>
       {touch ? (
         <Fragment>
+          <ControlsHandle nav={navRef} />
           <div className="pager-row pager-pages">
             <button type="button" aria-label={t.prevPage} onClick={moves.prevPage}>
               «
@@ -108,9 +184,9 @@ export function PagerControls({
 // 쪽 나누기. 글씨체가 다 불러와진 뒤, 그리고 글 칸 크기가 바뀔 때마다 다시 잰다.
 // 글이 뒤로 늘어나기만 했으면(한 글자씩 쓰는 중) 마지막 쪽부터만 다시 잰다
 export function usePages(text: string, box: RefObject<HTMLElement | null>, measure: RefObject<HTMLElement | null>) {
-  const [pages, setPages] = useState<Span[]>([]);
+  const [pages, setPages] = useState<Page[]>([]);
   const [size, setSize] = useState(0); // 글씨체·칸 크기가 바뀔 때마다 1씩 는다. 0 이면 아직 잴 때가 아니다
-  const prev = useRef<{ text: string; pages: Span[]; size: number }>({ text: "", pages: [], size: 0 });
+  const prev = useRef<{ text: string; pages: Page[]; size: number }>({ text: "", pages: [], size: 0 });
 
   useEffect(() => {
     const b = box.current;
@@ -138,14 +214,16 @@ export function usePages(text: string, box: RefObject<HTMLElement | null>, measu
     const m = measure.current;
     if (!b || !m || !size) return;
     const p = prev.current;
-    let keep: Span[] = [];
+    let keep: Page[] = [];
     let from = 0;
+    let lead: number | undefined;
     const last = p.pages.at(-1);
     if (p.size === size && last && text.startsWith(p.text.slice(0, last.start))) {
       keep = p.pages.slice(0, -1);
       from = last.start;
+      lead = last.lead;
     }
-    const tail = paginate(text.slice(from), m, b.clientHeight).map((s) => ({ start: s.start + from, end: s.end + from }));
+    const tail = paginate(text, m, b.clientHeight, from, lead);
     const next = [...keep, ...tail];
     prev.current = { text, pages: next, size };
     setPages(next);
@@ -154,9 +232,17 @@ export function usePages(text: string, box: RefObject<HTMLElement | null>, measu
   return pages;
 }
 
-// 한 쪽에 든 글을 문장마다 span 으로 감싼다. stop 까지만(아직 안 써진 뒤는 뺀다)
-export function pageParts(text: string, sents: Span[], pg: Span, stop: number, classOf: (sent: number) => string) {
+// 한 쪽에 든 글을 문장마다 span 으로 감싼다. stop 까지만(아직 안 써진 뒤는 뺀다).
+// 앞 쪽 끝에서 잘린 단어의 앞부분(lead)은 첫머리에 다시 보여 준다. 그 단어가 든 문장과 진하기가 같다
+export function pageParts(text: string, sents: Span[], pg: Page, stop: number, classOf: (sent: number) => string) {
   const parts: ReactNode[] = [];
+  if (pg.lead !== undefined && pg.lead < pg.start) {
+    parts.push(
+      <span key="lead" className={classOf(indexAt(sents, pg.lead))}>
+        {text.slice(pg.lead, pg.start)}
+      </span>,
+    );
+  }
   const end = Math.min(pg.end, stop);
   let at = pg.start;
   for (let s = indexAt(sents, pg.start); s < sents.length && sents[s].start < end; s++) {
@@ -179,7 +265,7 @@ export function pageParts(text: string, sents: Span[], pg: Span, stop: number, c
 // 따라가는 중이면 초점이 쓰이는 조각에 붙어 있고, 쪽이 차서 넘어가면 보는 쪽도 넘어간다.
 // 앞으로 돌아가면 따라가기를 멈추고, 쓰이는 조각에 닿거나 resume() 하면 다시 따라간다.
 // tail: 쪽에 재 넣지 않은 글이 마지막 쪽 끝에 하나 더 붙어 있다(대화에서 치는 중인 답). 그 글도 한 문장으로 친다
-export function usePagerFocus(pages: Span[], sents: Span[], liveEnd: number, tail = false) {
+export function usePagerFocus(pages: Page[], sents: Span[], liveEnd: number, tail = false) {
   const [follow, setFollow] = useState(true);
   const [anchor, setAnchor] = useState(0); // 따라가지 않을 때 초점 조각의 시작 위치
   const lastView = useRef(0);
@@ -256,7 +342,7 @@ export function Pager({ text: raw, charMs = config.paging.charMs }: { text: stri
     <main className="pager" data-touch={touch ? "" : undefined}>
       <div className="pager-page">
         <div className="pager-box" ref={boxRef}>
-          <div key={view} className="pager-text pager-flip" data-dir={dir}>
+          <div key={view} className="pager-text pager-flip" data-dir={dir} data-full={view < pages.length - 1 ? "" : undefined}>
             <p>{parts}</p>
           </div>
           <div ref={measureRef} className="pager-text pager-measure" aria-hidden="true" />

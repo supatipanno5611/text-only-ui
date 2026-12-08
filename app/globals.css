@@ -184,7 +184,7 @@ body {
   cursor: text;
 }
 
-/* 쪽 안은 글자 단위 줄바꿈 + 양쪽 맞춤. 쪽 끝 단어 잘림은 lib/paging.ts 가 막는다 */
+/* 쪽 안은 글자 단위 줄바꿈 + 양쪽 맞춤. 쪽 끝에서 잘린 단어는 lib/paging.ts 가 다음 쪽 첫머리에 다시 보여 준다 */
 .pager-text {
   line-height: 1.55;
   letter-spacing: -0.01em;
@@ -196,6 +196,11 @@ body {
 
 .pager-text p {
   margin: 0;
+}
+
+/* 다 찬 쪽(마지막 쪽이 아닌 쪽)은 마지막 줄도 오른쪽 끝까지. 잘린 단어 앞부분이 쪽 끝에 붙는다 */
+.pager-text[data-full] p {
+  text-align-last: justify;
 }
 
 .pager-text .now,
@@ -252,6 +257,53 @@ body {
   flex-direction: column;
   justify-content: center;
   gap: 4dvh;
+}
+
+/* 임시: 버튼 자리 높이 핸들 (components/pager.tsx 의 ControlsHandle). 버튼 자리 윗선에 걸쳐 있다 */
+[data-touch] .pager-controls {
+  position: relative;
+}
+
+.controls-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 44px;
+  transform: translateY(-50%);
+  touch-action: none;
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.controls-handle::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 2px dashed currentColor;
+  opacity: 0.35;
+}
+
+.controls-handle-value,
+.controls-handle-reset {
+  position: relative;
+  background: var(--bg);
+  padding: 2px 6px;
+}
+
+.controls-handle-reset {
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  opacity: 0.6;
 }
 
 /* 막대 두 줄. 버튼은 막대를 반씩 나눠 가지고, 글자는 막대 양 끝에 둔다. 어디를 눌러도 가까운 쪽 버튼이 눌린다 */
