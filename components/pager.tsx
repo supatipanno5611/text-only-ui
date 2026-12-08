@@ -320,8 +320,9 @@ export function pageParts(
 // 초점 옮기기. 조각(쪽 안의 문장 부분) 단위로, liveEnd(써진 끝)까지만 갈 수 있다.
 // 따라가는 중이면 초점이 쓰이는 조각에 붙어 있고, 쪽이 차서 넘어가면 보는 쪽도 넘어간다.
 // 앞으로 돌아가면 따라가기를 멈추고, 쓰이는 조각에 닿거나 resume() 하면 다시 따라간다.
-// tail: 쪽에 재 넣지 않은 글이 마지막 쪽 끝에 하나 더 붙어 있다(대화에서 치는 중인 답). 그 글도 한 문장으로 친다
-export function usePagerFocus(pages: Page[], sents: Span[], liveEnd: number, tail = false) {
+// tail: 쪽에 재 넣지 않은 글이 마지막 쪽 끝에 하나 더 붙어 있다(대화에서 치는 중인 답). 그 글도 한 문장으로 친다.
+// onEdge: 쓰이는 쪽에서 더 앞으로(↓ » ›) 가려 할 때 먼저 불린다. true 를 돌려주면 그걸로 끝(대화: 멈춘 쪽 넘기기)
+export function usePagerFocus(pages: Page[], sents: Span[], liveEnd: number, tail = false, onEdge?: () => boolean) {
   const [follow, setFollow] = useState(true);
   const [anchor, setAnchor] = useState(0); // 따라가지 않을 때 초점 조각의 시작 위치
   const lastView = useRef(0);
@@ -361,9 +362,15 @@ export function usePagerFocus(pages: Page[], sents: Span[], liveEnd: number, tai
 
   const moves: PagerMoves = {
     prevSentence: () => goPiece(focus - 1),
-    nextSentence: () => goPiece(focus + 1),
+    nextSentence: () => {
+      if (focus >= livePiece && onEdge?.()) return;
+      goPiece(focus + 1);
+    },
     prevPage: () => goPage(view - 1),
-    nextPage: () => goPage(view + 1),
+    nextPage: () => {
+      if (view >= livePage && onEdge?.()) return;
+      goPage(view + 1);
+    },
   };
   useArrowKeys(moves);
 
@@ -402,7 +409,7 @@ export function Pager({ text: raw, charMs = config.paging.charMs }: { text: stri
     <main className="pager" data-touch={touch ? "" : undefined}>
       <div className="pager-page">
         <div className="pager-box" ref={boxRef}>
-          <div key={view} className="pager-text pager-flip" data-dir={dir} data-full={view < pages.length - 1 ? "" : undefined}>
+          <div key={view} className="pager-text pager-flip" data-dir={dir}>
             <p>{parts}</p>
           </div>
           <div ref={measureRef} className="pager-text pager-measure" aria-hidden="true" />

@@ -42,32 +42,6 @@ body {
   white-space: pre-wrap;
 }
 
-/* 정렬 방식. content/config.ts 의 align 이 대화 화면(main.pager)의 data-align 으로 들어온다 */
-[data-align="justify-char"] .turn {
-  word-break: normal;
-}
-
-[data-align="justify-inter"] .turn {
-  text-justify: inter-character;
-}
-
-[data-align="pretty"] .turn {
-  text-align: left;
-  text-wrap: pretty;
-}
-
-[data-align="center"] .turn {
-  text-align: center;
-  text-wrap: pretty;
-}
-
-@media (max-width: 767px) {
-  [data-align="responsive"] .turn {
-    text-align: left;
-    text-wrap: pretty;
-  }
-}
-
 .past {
   opacity: var(--past-opacity);
   transition: opacity var(--fade-ms) ease;
@@ -102,6 +76,22 @@ body {
 
 .caret.typing {
   animation: none;
+}
+
+/* 쪽이 차서 멈췄다. 커서 자리에 ▾. Enter·Space·↓·화면 누르기로 다음 쪽 (components/dialogue.tsx) */
+.more {
+  display: inline-block;
+  margin-left: 0.25em;
+  font-size: 0.8em;
+  line-height: 1;
+  vertical-align: 0.1em;
+  animation: more-bob 1.2s ease-in-out infinite;
+}
+
+@keyframes more-bob {
+  50% {
+    transform: translateY(0.2em);
+  }
 }
 
 @keyframes blink {
@@ -141,7 +131,8 @@ body {
   .now {
     transition: none;
   }
-  .caret {
+  .caret,
+  .more {
     animation: none;
   }
 }
@@ -184,7 +175,7 @@ body {
   cursor: text;
 }
 
-/* 쪽 안은 글자 단위 줄바꿈 + 양쪽 맞춤. 쪽 끝에서 잘린 문장은 lib/paging.ts 가 다음 쪽 첫머리에 다시 보여 준다 */
+/* 쪽 안은 양쪽 맞춤. 쪽은 문장 경계에서 끝난다(lib/paging.ts) */
 .pager-text {
   line-height: 1.55;
   letter-spacing: -0.01em;
@@ -206,11 +197,6 @@ body {
   text-underline-offset: 0.15em;
   /* 긴 주소가 통째로 다음 줄로 가면 앞줄이 양쪽 맞춤으로 벌어진다. 줄 끝에서 아무 데서나 끊는다 */
   word-break: break-all;
-}
-
-/* 다 찬 쪽(마지막 쪽이 아닌 쪽)은 마지막 줄도 오른쪽 끝까지. 잘린 문장 앞부분이 쪽 끝까지 찬다 */
-.pager-text[data-full] p {
-  text-align-last: justify;
 }
 
 .pager-text .now,

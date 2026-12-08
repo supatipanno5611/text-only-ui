@@ -2,16 +2,15 @@
 //
 // 정한 규칙
 // - 글 전체를 한 문단으로 잇는다(원문 줄바꿈·빈 줄은 띄어쓰기 하나). 대화와 같다.
-// - 쪽을 꽉 채운다. 쪽 끝에서 문장이 잘리면 잘린 앞부분은 그 쪽에 그대로 두고,
-//   다음 쪽은 그 문장을 처음부터 한 번 더 보여 주며 시작한다. 다시 보여 주는 앞부분이 쪽의 lead 다.
-//   문장이 너무 길어 다시 보여 주면 쪽이 거의 안 나아갈 때(쪽의 40% 넘게)는 잘린 단어만 다시 보여 준다
+// - 쪽은 문장 경계에서 끝난다. 다음 문장이 다 안 들어가면 그 문장은 다음 쪽으로 넘기고 이 쪽 아래는 비워 둔다.
+//   한 문장이 한 쪽보다 길 때만 쪽을 꽉 채워 자르고, 잘린 단어는 다음 쪽 첫머리에 다시 보여 준다(lead)
 //   (`도르` / `래` → 이 쪽 끝 `도르`, 다음 쪽 첫머리 `도르래`).
 // - 문장은 . ? ! … 로 나눈다. "1-5." 같은 번호는 뒤 문장에 붙인다.
 //   대화처럼 문장을 이미 알면 prepare 대신 { text, sents } 를 직접 만들어 넘긴다.
 // - 초점은 '조각'(한 쪽 안에 든 문장 부분) 단위로 옮긴다. 한 문장이 두 쪽에 걸치면 조각이 둘이다.
 
 export type Span = { start: number; end: number };
-// 쪽. start~end 가 이 쪽에서 새로 나오는 글. lead 가 있으면 lead~start 는 앞 쪽 끝에서 잘린 문장(또는 단어)의 앞부분을 다시 보여 주는 것
+// 쪽. start~end 가 이 쪽에서 새로 나오는 글. lead 가 있으면 lead~start 는 앞 쪽 끝에서 잘린 단어의 앞부분을 다시 보여 주는 것
 export type Page = Span & { lead?: number };
 export type Piece = Span & { sent: number; page: number };
 
@@ -51,8 +50,6 @@ export function indexAt(list: { start: number }[], offset: number) {
 const isGap = (ch: string | undefined) => ch === undefined || ch === " " || ch === "\n";
 // 여기서 문장이 끝났다: . ? ! … 뒤에 닫는 따옴표·괄호가 붙을 수 있다
 const SENTENCE_END = /[.?!…]["'”’)」』]*$/;
-// 다시 보여 줄 문장이 쪽 글자의 이만큼을 넘으면 단어만 다시 보여 준다
-const LEAD_MAX = 0.4;
 
 // 숨긴 측정 칸(box)에 글을 채워 보고, 높이 h 를 넘는 첫 글자를 찾아 쪽을 나눈다.
 // box 는 보이는 글 칸과 폭·글씨가 같아야 한다. 글이 길면 앞에서부터 조금씩(chunk) 잰다.
@@ -92,9 +89,11 @@ export function paginate(text: string, box: HTMLElement, h: number, from = 0, le
       if (over(mid)) hi = mid;
       else lo = mid + 1;
     }
-    const cut = Math.max(lo, start + 1);
+    // 들어가는 데까지에서 마지막 문장 끝. 없으면(한 문장이 쪽보다 길다) 꽉 채워 자른다
+    const fit = sentenceCut(text, start, lo);
+    const cut = fit ?? Math.max(lo, start + 1);
     pages.push({ start, end: cut, lead });
-    lead = leadOf(text, start, cut, cut - base);
+    lead = fit === undefined ? leadOf(text, start, cut) : undefined;
     start = cut;
     while (start < text.length && isGap(text[start])) start++;
     chunk = 1500;
@@ -103,18 +102,19 @@ export function paginate(text: string, box: HTMLElement, h: number, from = 0, le
   return pages;
 }
 
-// 쪽이 start~cut 에서 끊겼을 때 다음 쪽이 다시 보여 줄 앞부분의 시작. 없으면 undefined.
-// 문장이 잘렸으면 그 문장 첫머리부터. 문장이 이 쪽보다 앞에서 시작했거나 너무 길면(size 는 이 쪽 글자 수) 잘린 단어 첫머리부터.
-// 단어도 쪽 첫머리부터 시작했으면(쪽보다 긴 단어) 다시 보여 주지 않는다
-function leadOf(text: string, start: number, cut: number, size: number): number | undefined {
-  let e = cut;
-  while (e > start && isGap(text[e - 1])) e--;
-  if (SENTENCE_END.test(text.slice(Math.max(start, e - 8), e))) return undefined; // 문장이 딱 끝났다
-  let w = e;
-  while (w > start && !(isGap(text[w - 1]) && SENTENCE_END.test(text.slice(Math.max(start, w - 9), w - 1)))) w--;
-  if (w > start && cut - w <= size * LEAD_MAX) return w;
-  if (isGap(text[cut]) || isGap(text[cut - 1])) return undefined; // 단어 사이에서 끊겼다
-  w = cut;
+// start~limit(넘치는 첫 글자) 안에서 마지막 문장 끝 위치. 없으면 undefined
+function sentenceCut(text: string, start: number, limit: number): number | undefined {
+  for (let e = limit; e > start; e--) {
+    if (isGap(text[e]) && SENTENCE_END.test(text.slice(Math.max(start, e - 8), e))) return e;
+  }
+  return undefined;
+}
+
+// 문장 중간에서 꽉 채워 잘랐을 때 다음 쪽이 다시 보여 줄 잘린 단어의 시작. 단어 사이에서 끊겼거나
+// 단어가 쪽 첫머리부터 시작했으면(쪽보다 긴 단어) undefined
+function leadOf(text: string, start: number, cut: number): number | undefined {
+  if (isGap(text[cut]) || isGap(text[cut - 1])) return undefined;
+  let w = cut;
   while (w > start && !isGap(text[w - 1])) w--;
   return w > start ? w : undefined;
 }

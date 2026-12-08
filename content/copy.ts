@@ -25,7 +25,7 @@ export type Copy = {
   ending: string;
   skipHint: string;
   retry: Record<FormatType, string>;
-  paging: Record<"nav" | "prevSentence" | "nextSentence" | "prevPage" | "nextPage" | "keyGuide", string>;
+  paging: Record<"nav" | "prevSentence" | "nextSentence" | "prevPage" | "nextPage" | "keyGuide" | "more", string>;
 };
 
 const en: Copy = {
@@ -145,6 +145,7 @@ const en: Copy = {
     prevPage: "Previous page",
     nextPage: "Next page",
     keyGuide: "← → to move by sentence, ↑ ↓ by page", // Desktop only. Buttons take its place on mobile
+    more: "Continued on the next page. Press Enter or tap to go on.", // Read out when a full page stops at ▾
   },
 };
 
@@ -245,6 +246,7 @@ const ko: Copy = {
     prevPage: "이전 쪽",
     nextPage: "다음 쪽",
     keyGuide: "← → 문장 이동, ↑ ↓ 쪽 이동",
+    more: "다음 쪽에 이어집니다. Enter를 누르거나 화면을 눌러 넘기세요.",
   },
 };
 

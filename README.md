@@ -32,7 +32,7 @@ The home page is a short tour: each question asks you to try one feature, and th
 | Give your height | Measure | `5'10"` → `178 cm` |
 | Give your name | Name | `i'm sam` → `Sam`; the ending greets you with it and links to this repo |
 
-Once the conversation fills a page, it moves to the next one: move by sentence with ← →, by page with ↑ ↓ (buttons on mobile).
+When the conversation fills a page, it stops with ▾ and waits: Enter, Space, ↓ or a tap turns to the next page, and typing goes on there. Move by sentence with ← →, by page with ↑ ↓ (buttons on mobile).
 
 `/paging` shows the same paging on a long text (`content/sample.txt`).
 
@@ -41,7 +41,7 @@ Once the conversation fills a page, it moves to the next one: move by sentence w
 Everything you are likely to change lives in `content/`:
 
 - `content/copy.ts`: every line on screen, in English (`en`) and Korean (`ko`), and the language question that picks one. Questions, default answers, the ending, retry lines, button names. Format examples are at the bottom
-- `content/config.ts`: font, typing speed, fade, alignment, paging opacity
+- `content/config.ts`: font, typing speed, fade, paging opacity
 - `content/sample.txt`: the long text on `/paging`
 
 When you change the font, also change the `@import` at the top of `app/globals.css`.
@@ -83,12 +83,13 @@ Korean text is drawn in Pretendard, which comes in many small files fetched as c
 
 Long text is read in pages instead of scrolling.
 
-- Pages are filled to the edge. A sentence cut at the end of a page stays there, and the next page starts by showing that whole sentence again (only the cut word, if the sentence is too long to repeat)
+- Pages end at a sentence boundary: a sentence that doesn't fit moves whole to the next page, leaving the rest of the page blank. Only a sentence longer than a page is cut, and the next page shows the cut word again at the top
+- Text is justified
 - The whole text is one paragraph; blank lines become a single space
 - Focus moves one sentence at a time. The focused sentence is dark (1), other readable text is faint (0.3), unrevealed text fainter (0.12)
 - While text is being written, focus follows it. Going back stops following; returning to the end resumes it
 - Desktop: ← → sentence, ↑ ↓ page, with a faint hint line. Mobile: two bars where the keyboard would be. Upper bar « page », lower bar ‹ sentence ›; each half of a bar is a button
-- No tap or swipe to turn pages, only buttons and arrow keys
+- No swipe to turn pages, only buttons and arrow keys. In the conversation, a tap also turns a page that stopped at ▾
 - An answer that overflows a page scrolls inside it while typing, and moves to the next page when sent
 
 Building blocks, if you want paging on another screen:

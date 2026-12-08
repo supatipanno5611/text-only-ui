@@ -1,18 +1,6 @@
 // Font, speed and fading are tuned here.
 
-// Paragraph alignment. Try one for a moment by adding ?align=pretty to the address
-//   justify        1. Justified, breaks between words (gaps can open up on narrow screens)
-//   justify-char   2. Justified, Korean/CJK may break between characters; English still breaks between words (hyphenated)
-//   justify-inter  3. Justified, spreads leftover space between characters (browser support varies)
-//   pretty         4. Left-aligned, avoids a single word on the last line
-//   center         5. Centered
-//   responsive     6. 1 on desktop, 4 on mobile (under 768px)
-export const ALIGNS = ["justify", "justify-char", "justify-inter", "pretty", "center", "responsive"] as const;
-export type Align = (typeof ALIGNS)[number];
-
 export const config = {
-  align: "justify-char" as Align,
-
   // To change the font: 1) change family below 2) change the @import at the top of app/globals.css
   font: {
     family: '"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif',

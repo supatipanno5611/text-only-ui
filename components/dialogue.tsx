@@ -4,10 +4,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react";
 import { copy } from "@/content/copy";
 import type { Lang } from "@/content/copy";
-import { ALIGNS, config } from "@/content/config";
-import type { Align } from "@/content/config";
+import { config } from "@/content/config";
 import { ghostFor, parseAnswer, retryText } from "@/lib/formats";
-import type { Span } from "@/lib/paging";
+import { indexAt, type Span } from "@/lib/paging";
 import { fontReady, loadFont, preloadHangul } from "@/lib/fonts";
 import { PagerControls, pageParts, unlink, usePagerFocus, usePages, useTouch, type Link } from "@/components/pager";
 
@@ -85,7 +84,12 @@ export function Dialogue() {
   // 일부 모바일 키보드는 한글을 조합할 때 지우고 다시 넣는데(ㅎ → "" → 하), 그 사이가 화면에 그려지면 깜빡인다
   const [shownDraft, setShownDraft] = useState("");
   const [hintVisible, setHintVisible] = useState(false);
-  const [align, setAlign] = useState<Align>(config.align);
+  // 페이지가 쓰는 말 전체. 쪽은 이 말을 끝까지 넣어 나눈다(써진 데까지가 아니라). 그래야 쪽이 문장 경계에서 끝난다
+  const [target, setTarget] = useState("");
+  // 쪽이 차서 멈췄다(▾). 사용자가 넘겨야 이어서 쓴다
+  const [waiting, setWaiting] = useState(false);
+  // 사용자가 연 마지막 쪽의 시작 위치. 그 쪽 끝까지만 쓴다
+  const [openedAt, setOpenedAt] = useState(0);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -96,6 +100,9 @@ export function Dialogue() {
   const fillsRef = useRef<string[]>([]); // 뒤 문구의 {n} 에 들어갈 말
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const pendingSubmit = useRef(false);
+  const gateRef = useRef(0); // 지금 쓰는 말에서 몇 글자까지 써도 되나 (연 쪽 끝)
+  const waitingRef = useRef(false);
+  const edgeRef = useRef<() => boolean>(() => false); // 멈춘 쪽 넘기기 (아래 advance)
   const composing = useRef(false);
 
   // 늘어나는 변화는 바로, 단 새 글자의 글꼴이 아직 안 왔으면 올 때까지 기다린다 (lib/fonts.ts).
@@ -128,12 +135,20 @@ export function Dialogue() {
   }
 
   function later(fn: () => void, ms: number) {
-    timers.current.push(setTimeout(fn, ms));
+    const list = timers.current;
+    const t = setTimeout(() => {
+      list.splice(list.indexOf(t), 1);
+      fn();
+    }, ms);
+    list.push(t);
   }
 
-  // from 을 to 로 고쳐 쓴다: 같은 앞부분은 두고, 다른 뒷부분을 지운 뒤 새로 친다
-  function write(from: string, to: string, done: () => void) {
-    if (reducedMotion()) {
+  // from 을 to 로 고쳐 쓴다: 같은 앞부분은 두고, 다른 뒷부분을 지운 뒤 새로 친다.
+  // gated: 연 쪽 끝(gateRef)에 닿으면 멈추고(▾) 사용자가 넘길 때까지 기다린다. 페이지 말만. 답은 Enter 가 곧 넘김이다
+  function write(from: string, to: string, done: () => void, gated = false) {
+    // 움직임 줄이기: 한 글자씩 대신 한 번에. 멈출 데가 있으면 거기까지 한 번에
+    const instant = reducedMotion();
+    if (instant && !gated) {
       setLive(to);
       done();
       return;
@@ -144,6 +159,10 @@ export function Dialogue() {
     while (keep < cur.length && keep < target.length && cur[keep] === target[keep]) keep++;
     // 먼저 다른 뒷부분을 다 지우고, 그다음 새로 친다. 치기 시작하면 다시 지우지 않는다
     let erasing = cur.length > keep;
+    if (instant) {
+      cur = cur.slice(0, keep);
+      erasing = false;
+    }
     const tick = () => {
       if (erasing && cur.length > keep) {
         cur = cur.slice(0, -1);
@@ -154,6 +173,26 @@ export function Dialogue() {
       erasing = false;
       if (cur.length >= target.length) {
         done();
+        return;
+      }
+      // gateRef 는 글자 위치(UTF-16) 단위라 써진 글의 길이로 잰다
+      const gate = gated ? gateRef.current : Infinity;
+      if (cur.join("").length >= gate) {
+        if (!waitingRef.current) {
+          waitingRef.current = true;
+          setWaiting(true);
+        }
+        later(tick, 50);
+        return;
+      }
+      if (waitingRef.current) {
+        waitingRef.current = false;
+        setWaiting(false);
+      }
+      if (instant) {
+        cur = Array.from(to.slice(0, gate));
+        setLive(cur.join(""));
+        later(tick, 0);
         return;
       }
       const ch = target[cur.length];
@@ -178,12 +217,19 @@ export function Dialogue() {
     const { text, links } = unlink(source);
     go("typing");
     setLiveLinks(links);
-    write("", text, () => {
-      setSegs((prev) => [...prev, { by: "page", text, links }]);
-      setLiveLinks([]);
-      setLive("");
-      go(after);
-    });
+    setTarget(text);
+    write(
+      "",
+      text,
+      () => {
+        setSegs((prev) => [...prev, { by: "page", text, links }]);
+        setLiveLinks([]);
+        setTarget("");
+        setLive("");
+        go(after);
+      },
+      true,
+    );
   }
 
   function ask(n: number) {
@@ -201,10 +247,8 @@ export function Dialogue() {
     document.documentElement.lang = l;
   }
 
-  // 처음 접속하면 첫 질문. ?align=pretty: 정렬 방식을 잠깐 바꿔 본다
+  // 처음 접속하면 첫 질문
   useEffect(() => {
-    const a = new URLSearchParams(window.location.search).get("align");
-    if (a && (ALIGNS as readonly string[]).includes(a)) setAlign(a as Align);
     later(() => ask(-1), config.typing.startDelayMs);
     const list = timers.current;
     return () => {
@@ -342,8 +386,9 @@ export function Dialogue() {
   const spoken = answering && choices ? `${lastPage} ${choices}` : lastPage;
 
   // 쪽 넘김. 페이지 말 한 조각, 사용자 답 하나가 각각 한 문장이고, 모두 한 문단으로 이어진다.
-  // 페이지가 쓰는 중인 말(live)도 쪽에 넣어 재므로, 쪽이 차면 저절로 다음 쪽으로 넘어간다.
-  // 사용자가 치는 답(draft)은 재지 않는다: 쪽을 넘치면 그 쪽 안에서 스크롤되고, 내고 나면 다음 쪽으로 간다
+  // 페이지가 쓰는 말은 다 쓴 모양(target)으로 미리 쪽을 나눈다. 쓰다가 연 쪽 끝에 닿으면 ▾ 를 띄우고 멈춘다.
+  // Enter·Space·↓·» ›·화면 누르기로 넘기면 다음 쪽에서 이어 쓴다.
+  // 사용자가 치는 답(draft)은 재지 않는다: 쪽을 넘치면 그 쪽 안에서 스크롤되고, 내면(Enter 가 곧 넘김) 다음 쪽으로 간다
   const showLive = phase !== "done";
   const writingLive = (phase === "typing" || phase === "writing") && live !== "";
   const { text, sents, links } = useMemo(() => {
@@ -358,15 +403,55 @@ export function Dialogue() {
     }
     return { text: all.map((t) => t.text).join(" "), sents: spans, links };
   }, [segs, live, liveLinks, writingLive]);
+  const said = useMemo(() => segs.map((t) => t.text).join(" "), [segs]);
+  const liveBase = said ? said.length + 1 : 0; // 쓰는 말이 text 에서 시작하는 위치
+  // 쪽을 나눌 글: 페이지가 쓰는 중이면 그 말을 끝까지 넣는다. 써진 앞부분은 text 와 글자 위치가 같다
+  const measured = phase === "typing" && target ? (said ? `${said} ${target}` : target) : text;
   const touch = useTouch();
-  const pages = usePages(text, boxRef, measureRef);
+  const pages = usePages(measured, boxRef, measureRef);
   const { ready, view, dir, livePage, focusSent, follow, moves, resume } = usePagerFocus(
     pages,
     sents,
     text.length,
     answering && shownDraft !== "",
+    () => edgeRef.current(),
   );
-  const onLast = !ready || view === pages.length - 1;
+  const onLive = !ready || view === livePage; // 쓰이는 쪽을 보고 있다
+
+  // 연 쪽 끝 = 쓸 수 있는 데까지. 써진 쪽은 저절로 연 쪽이 된다(답을 낸 Enter 로 넘어간 쪽 포함)
+  const opened = pages.length ? indexAt(pages, Math.max(openedAt, ready ? pages[livePage].start : 0)) : 0;
+  useLayoutEffect(() => {
+    gateRef.current = pages.length ? pages[opened].end - liveBase : 0;
+  });
+  useEffect(() => {
+    if (ready) setOpenedAt((o) => Math.max(o, pages[livePage].start));
+  }, [ready, pages, livePage]);
+
+  // 멈춘 쪽을 넘긴다. 멈춰 있지 않으면 false (↓ » › 는 평소대로)
+  function advance() {
+    if (!waitingRef.current || !pages.length) return false;
+    waitingRef.current = false;
+    setWaiting(false);
+    if (opened + 1 < pages.length) setOpenedAt(pages[opened + 1].start);
+    resume();
+    return true;
+  }
+  useEffect(() => {
+    edgeRef.current = advance;
+  });
+
+  // Enter·Space 로 넘긴다. 입력칸에 초점이 있어도(페이지가 쓰는 중이라 답 내기와 부딪히지 않는다)
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || !waitingRef.current) return;
+      if ((e.target as Element | null)?.closest?.("button, a")) return; // 버튼·링크는 제 할 일
+      e.preventDefault();
+      edgeRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // 초점이 간 문장만 검게, 나머지는 흐리게. 치는 중인 답도 한 문장이다
   const classOf = (s: number) => (s === focusSent ? "now" : "past");
@@ -375,23 +460,31 @@ export function Dialogue() {
   // 넘친 답은 쪽 안에서 끝이 보이게. 쪽이 바뀌면 맨 위부터
   useEffect(() => {
     const b = boxRef.current;
-    if (b) b.scrollTop = onLast ? b.scrollHeight : 0;
-  }, [shownDraft, ghost, view, onLast]);
+    if (b) b.scrollTop = onLive ? b.scrollHeight : 0;
+  }, [shownDraft, ghost, view, onLive]);
 
-  // 화면을 누르면 입력칸으로 (모바일은 키보드가 뜬다). 버튼을 누를 땐 빼고
-  function focusInput(e: MouseEvent) {
-    if ((e.target as Element).closest(".pager-controls")) return;
+  // 화면을 누르면: 멈춰 있으면 다음 쪽, 아니면 입력칸으로 (모바일은 키보드가 뜬다). 버튼·링크를 누를 땐 빼고
+  function onPageClick(e: MouseEvent) {
+    const t = e.target as Element;
+    if (t.closest(".pager-controls") || t.closest("a")) return;
+    if (advance()) return;
     inputRef.current?.focus({ preventScroll: true });
   }
+  const paused = waiting && phase === "typing";
 
   return (
-    <main className="pager" data-align={align} data-touch={touch ? "" : undefined} onClick={focusInput}>
+    <main className="pager" data-touch={touch ? "" : undefined} onClick={onPageClick}>
       <div className="pager-page dialogue-page">
         <div className="pager-box" ref={boxRef}>
-          <div key={view} className="pager-text turn pager-flip" data-dir={dir} data-full={view < pages.length - 1 ? "" : undefined}>
+          <div key={view} className="pager-text turn pager-flip" data-dir={dir}>
             <p>
               {parts}
-              {showLive && onLast && (
+              {paused && onLive && (
+                <span className="more" aria-hidden="true">
+                  ▾
+                </span>
+              )}
+              {showLive && !paused && onLive && (
                 <>
                   {answering && (
                     <>
@@ -436,7 +529,7 @@ export function Dialogue() {
       />
 
       <p className="sr-only" aria-live="polite">
-        {answering || phase === "done" ? spoken : ""}
+        {paused ? `${live} ${c.paging.more}` : answering || phase === "done" ? spoken : ""}
       </p>
     </main>
   );
