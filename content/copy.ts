@@ -152,7 +152,7 @@ const ko: Copy = {
 export const copy = {
   // Browser tab title and search description
   meta: {
-    title: "texi",
+    title: "text-only-ui",
     description: "A page that talks: questions and answers in plain black text on white.",
   },
 
